@@ -1,6 +1,13 @@
 # 博客园 · 第三方 Android 原生客户端
 
-Kotlin + Jetpack Compose，版本 **1.6.0**（versionCode 7），最低 Android 8.0（API 26），包名 `dev.garden.reader`。本应用不是博客园官方客户端，与博客园官方无关联；名称和标志不代表官方认证。
+Kotlin + Jetpack Compose，版本 **1.7.0**（versionCode 8），最低 Android 12（API 31），包名 `dev.garden.reader`。本应用不是博客园官方客户端，与博客园官方无关联；名称和标志不代表官方认证。
+
+## 1.7.0：Glasmio 界面重构
+
+- 浮动底栏改为 Glasmio 原生导航控件。按住标签横拖到「新闻」等目标，玻璃选中胶囊跟随手指；松手才切换页面，取消手势不切页。点按、无障碍和随列表滚动收起/展开仍然保留。
+- 玻璃卡片、按钮、浮层、开关、分类控件和上下边缘模糊统一接入 Glasmio；保留原有页面、文章读取、搜索、收藏、通知和预测性返回。配色仍支持莫奈、深浅色和纯黑。
+- Android 12/12L 有模糊降级；Android 13+ 才支持着色器折射。Android 11 及以下请留在 [1.6.0](https://github.com/kotuyako/cnblogs/releases/tag/v1.6.0)。
+- Glasmio 源码采用 Apache-2.0；其图形资源的授权有单独说明。底栏使用 Material 图标，不加入 Apple 字体或资源副本。详见 [上游第三方声明](https://github.com/NEORUAA/Glasmio/blob/v0.1.6/THIRD_PARTY_NOTICES.md)。
 
 ## 1.6.0 更新（2026-10-31）
 
@@ -17,7 +24,7 @@ Kotlin + Jetpack Compose，版本 **1.6.0**（versionCode 7），最低 Android 
 
 ## 1.5.0 更新
 
-以下为 1.5.0 的历史变更；当前行为以上方 1.6.0 说明为准。接口历史见 [作者主页验收](AUTHOR_PROFILE.md) 和 [官方评论接口记录](COMMENTS_API.md)。
+以下为 1.5.0 的历史变更。接口历史见 [作者主页验收](AUTHOR_PROFILE.md) 和 [官方评论接口记录](COMMENTS_API.md)。
 
 - 点击博文作者头像进入原生作者页，浏览作者公开博文并打开正文；不明来源或非博客作者不拼接猜测主页。
 - 首页、新闻、收藏统一独立搜索页。顶部原生搜索输入框与胶囊范围栏；收藏只搜索本机已收藏的文章和新闻，支持全部、文章、新闻筛选，不需要登录。
@@ -37,7 +44,7 @@ Kotlin + Jetpack Compose，版本 **1.6.0**（versionCode 7），最低 Android 
 - 首页搜索博文、新闻页搜索新闻、收藏页搜索本机收藏。全站搜索需有效 API 授权；新闻可使用明确标注范围的公开列表匹配，不把近期列表冒充全站历史索引。
 - 博文及新闻的原生评论面板，支持分页读取与发布；未提供接口的文章类型明确提示不支持。
 - 网页原版矢量统计图标，按评论、点赞、阅读显示。未提供的数字显示「—」；展示点赞数不代表支持点赞提交。
-- 玻璃悬浮底栏、卡片、目录、原生授权、评论及分组设置；Android 12 起真实背景采样模糊，旧系统半透明降级。
+- Glasmio 悬浮底栏、卡片、目录、原生授权、评论及分组设置；Android 12 支持背景模糊，Android 13+ 支持液态玻璃折射。
 - 深浅色与跟随系统主题、纯黑夜间开关、Android 12+ 莫奈取色、透明状态栏与手势区；交互控件避让系统手势。
 - 文章横向进入/退出、预测性返回跟手及取消回弹；遵循系统动画设置。启动器、系统启动屏、应用启动动画使用矢量官网标志，避免低清位图放大。
 - 「我的」包含账号资料、通用、外观、阅读、阅读时间、新文章通知、检查更新及关于。
@@ -74,13 +81,13 @@ Kotlin + Jetpack Compose，版本 **1.6.0**（versionCode 7），最低 Android 
 
 ## 构建
 
-Android Studio 打开本目录，安装 SDK Platform 35 / Build Tools 35.0.0，JDK 17 或 21。
+Android Studio 打开本目录，安装 Android SDK Platform 37.1、Build Tools 37.0.0，Gradle JDK 设为 21。
 
 ```powershell
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest
 ```
 
-APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。依赖固定：AGP 8.9.2、Gradle 8.11.1、Kotlin 2.1.21、Compose BOM 2025.06.01、Lifecycle 2.9.1、Jsoup 1.18.3。首次同步需访问 Google Maven 和 Maven Central。
+APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。依赖固定：AGP 9.4.1、Gradle 9.6.0、Kotlin Compose 编译器 2.4.21、Compose BOM 2026.09.00、Glasmio 0.1.6。首次同步需访问 Google Maven 和 Maven Central。
 
 源码不包含 PAT、GitHub 登录凭据、签名私钥、用户数据、缓存、构建目录或本地 SDK 配置。不同机器默认 debug 密钥不同，重新构建的 APK 不保证能覆盖现有安装；长期发布应管理稳定发行密钥，**不要把私钥上传公开仓库**。
 

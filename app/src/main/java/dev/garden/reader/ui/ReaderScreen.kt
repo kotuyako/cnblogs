@@ -155,7 +155,7 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                 }
             }
         }
-        if (toc) GlassSheet("文章目录", backdrop, { toc = false }) {
+        GlassSheet("文章目录", backdrop, dismiss = { toc = false }, visible = toc) {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 390.dp)) {
                 if (blocks.none { it.kind == "heading" }) item {
                     Text("这篇文章没有章节标题", Modifier.padding(vertical = 18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

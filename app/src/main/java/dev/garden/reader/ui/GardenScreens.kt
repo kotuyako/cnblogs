@@ -2,7 +2,6 @@ package dev.garden.reader.ui
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -153,7 +152,7 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
             if (destination == 0) {
                 val channels = Channel.entries.filter { it != Channel.NEWS }
                 GlassSegments(channels.map { it.label }, channels.indexOf(category), { category = channels[it] }, content,
-                    Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp).fillMaxWidth())
+                    Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp).fillMaxWidth(), scrollable = true)
             }
         }
         AnimatedVisibility(!keyboard && navigationVisible, Modifier.align(Alignment.BottomCenter),
@@ -170,29 +169,6 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
             key(page) { PredictiveGlassLayer(onDismiss = { settingsPage = null }) { back ->
                 SettingsDetail(page, state, model, account, onLogin, back)
             } }
-        }
-    }
-}
-
-@Composable
-internal fun FloatingNavigation(destination: Int, select: (Int) -> Unit, backdrop: GlassBackdrop, modifier: Modifier) {
-    GlassPanel(modifier.fillMaxWidth(), backdrop, RoundedCornerShape(40.dp)) {
-        Row(Modifier.fillMaxWidth().padding(5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            listOf("首页", "新闻", "收藏", "我的").forEachIndexed { index, label ->
-                val current = destination == index
-                val color by animateColorAsState(if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    label = "navigation tint")
-                Box(Modifier.weight(1f).height(59.dp).clip(RoundedCornerShape(32.dp))
-                    .background(if (current) MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = .65f) else Color.Transparent)
-                    .semantics { role = Role.Tab; selected = current; contentDescription = label }.clickable { select(index) }) {
-                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Icon(when (index) { 0 -> Icons.AutoMirrored.Outlined.MenuBook; 1 -> Icons.Outlined.Newspaper
-                            2 -> Icons.Outlined.Bookmarks; else -> Icons.Outlined.PersonOutline }, null, Modifier.size(25.dp), color)
-                        Text(label, fontSize = 11.sp, color = color, fontWeight = if (current) FontWeight.Bold else FontWeight.Medium)
-                    }
-                }
-            }
         }
     }
 }
@@ -376,10 +352,14 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
                     }
                     GroupDivider()
                     SettingRow(Icons.Outlined.DarkMode, "纯黑夜间模式", "深色时使用纯黑背景；浅色模式不受影响。",
-                        { model.pureBlack(!state.pureBlack) }, trailing = { GlassToggle(state.pureBlack) { model.pureBlack(!state.pureBlack) } })
+                        { model.pureBlack(!state.pureBlack) }, trailing = {
+                            GlassToggle(state.pureBlack, ambient, "纯黑夜间模式") { model.pureBlack(it); true }
+                        })
                     GroupDivider()
                     SettingRow(Icons.Outlined.Palette, "莫奈取色", if (Build.VERSION.SDK_INT >= 31) "使用系统壁纸动态配色" else "当前系统使用默认配色",
-                        { model.dynamicColor(!state.dynamicColor) }, trailing = { GlassToggle(state.dynamicColor) { model.dynamicColor(!state.dynamicColor) } })
+                        { model.dynamicColor(!state.dynamicColor) }, trailing = {
+                            GlassToggle(state.dynamicColor, ambient, "莫奈取色") { model.dynamicColor(it); true }
+                        })
                 } }
                 item { SectionLabel("显示") }
                 item { GlassGroup(ambient) {
@@ -469,10 +449,20 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
 }
 
 @Composable
-internal fun GlassToggle(checked: Boolean, toggle: () -> Unit) {
-    GlassPanel(Modifier.width(58.dp).height(34.dp).semantics { role = Role.Switch; stateDescription = if (checked) "已开启" else "已关闭" },
-        shape = CircleShape, selected = checked, onClick = toggle) {
-        Box(Modifier.padding(4.dp).size(26.dp).align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
-            .clip(CircleShape).background(if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline))
+internal fun GlassToggle(checked: Boolean, backdrop: GlassBackdrop, label: String, change: (Boolean) -> Boolean) {
+    var rejectedRevision by remember { mutableIntStateOf(0) }
+    key(rejectedRevision) {
+        io.github.neoruaa.glasmio.ui.GlasmioSwitch(
+            checked = checked,
+            // The lens previews changes before the app accepts them. Recreate only for a
+            // rejected/pending permission change so it cannot look enabled without permission.
+            onCheckedChange = { if (it != checked && !change(it)) rejectedRevision++ },
+            modifier = Modifier.sizeIn(minHeight = 48.dp).semantics {
+                contentDescription = label
+                stateDescription = if (checked) "已开启" else "已关闭"
+            },
+            backdrop = backdrop,
+            onTintColor = MaterialTheme.colorScheme.primary,
+        )
     }
 }

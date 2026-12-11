@@ -41,10 +41,11 @@ internal fun NotificationPreferences(backdrop: GlassBackdrop) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(ArticleNotifications.enabled(context)) }
     var message by remember { mutableStateOf<String?>(null) }
-    fun enable(value: Boolean) {
+    fun enable(value: Boolean): Boolean {
         runCatching { ArticleNotifications.setEnabled(context, value) }
             .onSuccess { enabled = ArticleNotifications.enabled(context); message = if (value) "已启动检查，首次成功建立基线，不推送历史文章。下方可查看状态及新文章记录。" else "已关闭后台检查，保留已有通知记录。" }
             .onFailure { message = it.message; enabled = ArticleNotifications.enabled(context) }
+        return enabled == value
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) enable(true) else message = "通知权限未授予，未开启后台通知。可在系统设置中允许。"
@@ -53,11 +54,14 @@ internal fun NotificationPreferences(backdrop: GlassBackdrop) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("新文章通知", fontWeight = FontWeight.SemiBold)
-                GlassToggle(enabled) {
+                GlassToggle(enabled, backdrop, "新文章通知") { requested ->
                     when {
-                        enabled -> enable(false)
-                        Build.VERSION.SDK_INT >= 33 && !ArticleNotifications.allowed(context) -> permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        !ArticleNotifications.allowed(context) -> { message = "系统通知已关闭，请先允许通知。" }
+                        !requested -> enable(false)
+                        Build.VERSION.SDK_INT >= 33 && !ArticleNotifications.allowed(context) -> {
+                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            false
+                        }
+                        !ArticleNotifications.allowed(context) -> { message = "系统通知已关闭，请先允许通知。"; false }
                         else -> enable(true)
                     }
                 }

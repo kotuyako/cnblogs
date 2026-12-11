@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.defaultGlassColors
 
 private val GardenLight = lightColorScheme(
     primary = Color(0xFF228DA3), onPrimary = Color.White,
@@ -101,7 +103,16 @@ fun GardenTheme(theme: String, dynamicColor: Boolean, pureBlack: Boolean = false
             surfaceContainerLow = Color(0xFF090909), surfaceContainer = Color(0xFF121212),
             surfaceContainerHigh = Color(0xFF1A1A1A), surfaceContainerHighest = Color(0xFF242424)) else palette
     }
-    MaterialTheme(colorScheme = colors, typography = GardenTypography) {
+    val glass = remember(dark, colors) {
+        defaultGlassColors(dark, colors.primary).copy(
+            content = colors.onSurface,
+            secondaryContent = colors.onSurfaceVariant,
+            groupedBackground = colors.background,
+            elevatedBackground = colors.surfaceContainer,
+            destructive = colors.error,
+        )
+    }
+    GlasmioTheme(isDark = dark, colorScheme = colors, typography = GardenTypography, colors = glass) {
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.material3.LocalContentColor provides colors.onBackground,
         ) { content() }
