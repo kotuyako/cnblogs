@@ -91,7 +91,7 @@ fun AuthorScreen(author: AuthorRef, account: GardenAccountSession, open: (Articl
             }
         }
         EdgeVeil(backdrop, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 90.dp))
-        EdgeVeil(backdrop, false, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom + 100.dp))
+        GestureBarVeil(backdrop, Modifier.align(Alignment.BottomCenter))
         Row(Modifier.statusBarsPadding().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回", back, backdrop = backdrop)

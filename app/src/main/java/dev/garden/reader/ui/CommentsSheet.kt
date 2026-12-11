@@ -125,7 +125,7 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
             }
         }
         EdgeVeil(content, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 90.dp))
-        EdgeVeil(content, false, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom + 70.dp))
+        GestureBarVeil(content, Modifier.align(Alignment.BottomCenter))
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回正文", { if (!state.posting) close() }, backdrop = content)

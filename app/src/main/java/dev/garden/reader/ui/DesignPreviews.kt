@@ -29,7 +29,7 @@ private fun NavigationPreview() {
                     HorizontalDivider()
                 }
             }
-            EdgeVeil(backdrop, false, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(140.dp))
+            GestureBarVeil(backdrop, Modifier.align(Alignment.BottomCenter))
             FloatingNavigation(0, {}, backdrop, Modifier.align(Alignment.BottomCenter).padding(18.dp))
         }
     }

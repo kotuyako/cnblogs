@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -58,6 +59,9 @@ import dev.garden.reader.data.Article
 import dev.garden.reader.data.Channel
 import dev.garden.reader.features.ScrollChrome
 
+internal val homeCategories = listOf(Channel.HOME to "最新", Channel.VIEWS to "阅读榜",
+    Channel.DIGGS to "推荐榜", Channel.PICKED to "精华", Channel.KNOWLEDGE to "知识库")
+
 @Composable
 fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState, onLogin: () -> Unit,
     modifier: Modifier = Modifier, onAuthor: (Article) -> Unit = {}) {
@@ -77,7 +81,6 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
     var headerHeight by remember { mutableIntStateOf(0) }
     val headerFraction by animateFloatAsState(if (destination == 0 && !headerVisible) 1f else 0f,
         spring(dampingRatio = .9f, stiffness = 450f), label = "home toolbar collapse")
-    val ambient = rememberGlassBackdrop()
     val content = rememberGlassBackdrop()
     val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val density = LocalDensity.current
@@ -110,49 +113,41 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
     }
     LaunchedEffect(category) { homeScroll.scrollToItem(0) }
     Box(modifier.fillMaxSize()) {
-        LiquidBackdrop(Modifier.fillMaxSize().recordGlassBackdrop(ambient))
         Box(Modifier.fillMaxSize().nestedScroll(scrollChrome).recordGlassBackdrop(content).background(MaterialTheme.colorScheme.background)) {
             if (destination == 3) {
-                SettingsList(account, ambient, settingsScroll, topInset + 82.dp, bottomInset + 116.dp,
+                SettingsList(account, settingsScroll, topInset + 20.dp, bottomInset + 116.dp,
                     onLogin, { settingsPage = it })
             } else {
                 FeedList(state, model, destination, desiredChannel, query,
-                    when (destination) { 1 -> newsScroll; 2 -> savedScroll; else -> homeScroll }, ambient,
+                    when (destination) { 1 -> newsScroll; 2 -> savedScroll; else -> homeScroll },
                     topInset + if (destination == 0) 135.dp else 83.dp, bottomInset + 120.dp, onAuthor)
             }
         }
         // The veil begins at y=0, including the status bar. Controls float above the same feathered layer.
-        EdgeVeil(content, true, Modifier.align(Alignment.TopCenter).fillMaxWidth()
-            .height(topInset + if (destination == 0) 22.dp + 142.dp * (1f - headerFraction.coerceIn(0f, 1f)) else 112.dp))
-        EdgeVeil(content, false, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottomInset + if (navigationVisible) 160.dp else 42.dp))
-        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { headerHeight = it.height }
+        EdgeVeil(content, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topInset + 8.dp))
+        GestureBarVeil(content, Modifier.align(Alignment.BottomCenter))
+        if (destination != 3) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { headerHeight = it.height }
             .graphicsLayer { translationY = -(headerHeight + 16.dp.toPx()) * headerFraction.coerceIn(0f, 1f) }
             .then(if (headerFraction >= .99f) Modifier.clearAndSetSemantics { } else Modifier)
             .statusBarsPadding()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-            Row(Modifier.fillMaxWidth().height(70.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (destination == 3) {
-                    Spacer(Modifier.width(46.dp))
-                    Text("我的", Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.SemiBold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Spacer(Modifier.width(46.dp))
-                } else {
-                    if (destination == 0) GlassIconButton(Icons.Outlined.Refresh, "刷新首页", model::refresh,
-                        Modifier.padding(end = 8.dp), backdrop = content)
-                    GlassPanel(Modifier.size(42.dp), content, CircleShape) { CnblogsMark(Modifier.align(Alignment.Center).size(30.dp)) }
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Row(Modifier.fillMaxWidth().height(70.dp).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassPanel(Modifier.weight(1f).height(50.dp), content, CircleShape) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CnblogsMark(Modifier.size(26.dp))
                         Text(when (destination) { 1 -> "博客园新闻"; 2 -> "我的收藏"; else -> "博客园" },
-                            fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                        Text("第三方原生客户端", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
-                    GlassIconButton(Icons.Outlined.Search, when (destination) { 1 -> "搜索新闻"; 2 -> "搜索收藏"; else -> "搜索文章" },
-                        { searching = true }, backdrop = content)
                 }
+                GlassIconButton(Icons.Outlined.Search, when (destination) { 1 -> "搜索新闻"; 2 -> "搜索收藏"; else -> "搜索文章" },
+                    { searching = true }, backdrop = content)
             }
             if (destination == 0) {
-                val channels = Channel.entries.filter { it != Channel.NEWS }
-                GlassSegments(channels.map { it.label }, channels.indexOf(category), { category = channels[it] }, content,
-                    Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp).fillMaxWidth(), scrollable = true)
+                GlassSegments(homeCategories.map { it.second }, homeCategories.indexOfFirst { it.first == category },
+                    { category = homeCategories[it].first }, content,
+                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).fillMaxWidth())
             }
         }
         AnimatedVisibility(!keyboard && navigationVisible, Modifier.align(Alignment.BottomCenter),
@@ -176,7 +171,7 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FeedList(state: GardenState, model: GardenViewModel, destination: Int, channel: Channel, query: String,
-    scroll: LazyListState, backdrop: GlassBackdrop, top: androidx.compose.ui.unit.Dp, bottom: androidx.compose.ui.unit.Dp,
+    scroll: LazyListState, top: androidx.compose.ui.unit.Dp, bottom: androidx.compose.ui.unit.Dp,
     onAuthor: (Article) -> Unit) {
     val saved = destination == 2
     val matches = state.channel == channel
@@ -185,22 +180,31 @@ private fun FeedList(state: GardenState, model: GardenViewModel, destination: In
         query.isBlank() || "${it.title} ${it.author} ${it.summary}".contains(query.trim(), true)
     } }
     val refreshing = !saved && (state.loading || !matches)
-    PullToRefreshBox(refreshing, { if (!saved) model.refresh() }, Modifier.fillMaxSize()) {
+    val savedUrls = remember(state.bookmarks) { state.bookmarks.mapTo(hashSetOf()) { it.url } }
+    val pull = rememberPullToRefreshState()
+    PullToRefreshBox(refreshing, { if (!saved) model.refresh() }, Modifier.fillMaxSize(), state = pull,
+        indicator = {
+            if (!saved && (refreshing || pull.distanceFraction > 0f)) {
+                Box(Modifier.align(Alignment.TopCenter).padding(top = top + 4.dp)) {
+                    FeedRefreshIndicator(refreshing, pull.distanceFraction)
+                }
+            }
+        }) {
         LazyColumn(state = scroll, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottom),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (query.isNotBlank()) item { Text("“$query” · ${articles.size} 篇匹配", Modifier.padding(6.dp), fontSize = 13.sp) }
             if (!saved && matches && state.error != null) item {
-                GlassPanel(Modifier.fillMaxWidth(), backdrop) {
+                GlassPanel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("网页内容暂未更新", fontWeight = FontWeight.SemiBold)
                         Text(state.error, fontSize = 13.sp)
-                        GlassButton("重新加载", model::refresh, backdrop = backdrop)
+                        GlassButton("重新加载", model::refresh)
                     }
                 }
             }
             if (articles.isEmpty()) item {
-                GlassPanel(Modifier.fillMaxWidth(), backdrop) {
+                GlassPanel(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         if (refreshing) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -212,12 +216,12 @@ private fun FeedList(state: GardenState, model: GardenViewModel, destination: In
                 }
             }
             items(articles, key = { it.url }) { article ->
-                ArticleGlassCard(article, state.bookmarks.any { it.url == article.url }, backdrop,
+                ArticleGlassCard(article, article.url in savedUrls, null,
                     { model.open(article) }, { model.bookmark(article) }, { onAuthor(article) })
             }
             if (!saved && state.hasMore && query.isBlank()) item {
                 GlassButton(if (state.loadingMore) "正在读取下一页…" else "加载下一页", model::more,
-                    Modifier.fillMaxWidth(), backdrop, enabled = !state.loading && !state.loadingMore)
+                    Modifier.fillMaxWidth(), enabled = !state.loading && !state.loadingMore)
             }
             if (articles.isNotEmpty()) item {
                 Text(if (saved) "收藏保存在当前设备" else "内容来自博客园网页 · ${channel.label}", Modifier.padding(8.dp),
@@ -228,7 +232,7 @@ private fun FeedList(state: GardenState, model: GardenViewModel, destination: In
 }
 
 @Composable
-internal fun ArticleGlassCard(article: Article, saved: Boolean, backdrop: GlassBackdrop, open: () -> Unit,
+internal fun ArticleGlassCard(article: Article, saved: Boolean, backdrop: GlassBackdrop?, open: () -> Unit,
     bookmark: (() -> Unit)?, author: (() -> Unit)? = null) {
     GlassPanel(Modifier.fillMaxWidth(), backdrop, RoundedCornerShape(28.dp), onClick = open) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -303,26 +307,35 @@ private fun SearchGlass(query: String, setQuery: (String) -> Unit, close: () -> 
 }
 
 @Composable
-private fun SettingsList(account: AccountState, backdrop: GlassBackdrop, scroll: LazyListState,
+private fun SettingsList(account: AccountState, scroll: LazyListState,
     top: androidx.compose.ui.unit.Dp, bottom: androidx.compose.ui.unit.Dp, onLogin: () -> Unit, open: (String) -> Unit) {
     LazyColumn(state = scroll, modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = top, bottom = bottom),
         verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        item {
+            Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
+                NativeAvatar(account.avatar, account.displayName ?: "园",
+                    Modifier.align(Alignment.End).size(50.dp), onClick = {
+                        if (account.loggedIn) open("账号") else onLogin()
+                    })
+                Text("设置", Modifier.padding(top = 22.dp, start = 4.dp), fontSize = 38.sp, fontWeight = FontWeight.Bold)
+            }
+        }
         item { SectionLabel("账号") }
-        item { GlassGroup(backdrop) {
-            SettingRow(Icons.Outlined.PersonOutline, account.displayName ?: "登录博客园", "个人资料与授权", {
+        item { SettingsGroup {
+            SettingRow(Icons.Outlined.PersonOutline, account.displayName ?: "登录博客园", null, {
                 if (account.loggedIn) open("账号") else onLogin()
-            }, trailing = { NativeAvatar(account.avatar, account.displayName ?: "园", Modifier.size(42.dp)) })
+            })
         } }
         item { SectionLabel("应用") }
-        item { GlassGroup(backdrop) {
-            SettingRow(Icons.Outlined.Tune, "通用", "主题与沉浸显示", { open("通用") }); GroupDivider()
-            SettingRow(Icons.Outlined.Palette, "外观", "液态玻璃与莫奈取色", { open("外观") }); GroupDivider()
-            SettingRow(Icons.AutoMirrored.Outlined.MenuBook, "阅读", "字号、排版与手势", { open("阅读") }); GroupDivider()
-            SettingRow(Icons.Outlined.Insights, "阅读时间", "本机阅读时长与热力图", { open("阅读统计") }); GroupDivider()
-            SettingRow(Icons.Outlined.NotificationsNone, "新文章通知", "后台定时检查与通知权限", { open("通知") }); GroupDivider()
-            SettingRow(Icons.Outlined.SystemUpdate, "检查更新", "当前版本 ${dev.garden.reader.features.ReleaseUpdates.VERSION}", { open("检查更新") }); GroupDivider()
-            SettingRow(Icons.Outlined.Info, "关于", "博客园 ${dev.garden.reader.features.ReleaseUpdates.VERSION} · 非官方客户端", { open("关于") })
+        item { SettingsGroup {
+            SettingRow(Icons.Outlined.Settings, "通用", null, { open("通用") }); GroupDivider()
+            SettingRow(Icons.Outlined.Palette, "外观", null, { open("外观") }); GroupDivider()
+            SettingRow(Icons.AutoMirrored.Outlined.MenuBook, "阅读", null, { open("阅读") }); GroupDivider()
+            SettingRow(Icons.Outlined.Insights, "阅读时间", null, { open("阅读统计") }); GroupDivider()
+            SettingRow(Icons.Outlined.NotificationsNone, "新文章通知", null, { open("通知") }); GroupDivider()
+            SettingRow(Icons.Outlined.SystemUpdate, "检查更新", null, { open("检查更新") }); GroupDivider()
+            SettingRow(Icons.Outlined.Info, "关于", null, { open("关于") })
         } }
     }
 }
@@ -417,7 +430,7 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
             }
         }
         EdgeVeil(content, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 112.dp))
-        EdgeVeil(content, false, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom + 50.dp))
+        GestureBarVeil(content, Modifier.align(Alignment.BottomCenter))
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回我的", onBack, backdrop = content)
@@ -433,7 +446,11 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
     GlassPanel(Modifier.fillMaxWidth(), backdrop, RoundedCornerShape(32.dp)) { Column(Modifier.fillMaxWidth(), content = content) }
 }
 @Composable private fun GroupDivider() {
-    HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
+    HorizontalDivider(Modifier.padding(start = 63.dp, end = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
+}
+@Composable private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+        .background(MaterialTheme.colorScheme.surfaceContainer), content = content)
 }
 @Composable private fun SettingRow(icon: ImageVector, title: String, subtitle: String?, click: () -> Unit,
     trailing: (@Composable () -> Unit)? = null) {

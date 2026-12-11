@@ -136,8 +136,7 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回文章列表", onBack, backdrop = backdrop)
         }
-        EdgeVeil(backdrop, false, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            .height(160.dp + bottomInset))
+        GestureBarVeil(backdrop, Modifier.align(Alignment.BottomCenter))
         AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it }) {
             GlassPanel(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)

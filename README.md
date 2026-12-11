@@ -4,6 +4,8 @@ Kotlin + Jetpack Compose，版本 **1.7.0**（versionCode 8），最低 Android 
 
 ## 1.7.0：Glasmio 界面重构
 
+后续的首页动效、设置排版及模糊范围调整见 [更新日志](CHANGELOG.md) 中的「新增」「改进」「修复」。
+
 - 浮动底栏改为 Glasmio 原生导航控件。按住标签横拖到「新闻」等目标，玻璃选中胶囊跟随手指；松手才切换页面，取消手势不切页。点按、无障碍和随列表滚动收起/展开仍然保留。
 - 玻璃卡片、按钮、浮层、开关、分类控件和上下边缘模糊统一接入 Glasmio；保留原有页面、文章读取、搜索、收藏、通知和预测性返回。配色仍支持莫奈、深浅色和纯黑。
 - Android 12/12L 有模糊降级；Android 13+ 才支持着色器折射。Android 11 及以下请留在 [1.6.0](https://github.com/kotuyako/cnblogs/releases/tag/v1.6.0)。

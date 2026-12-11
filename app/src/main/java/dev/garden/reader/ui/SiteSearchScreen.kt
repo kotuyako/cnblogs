@@ -139,7 +139,7 @@ internal fun SiteSearchScreen(news: Boolean, model: GardenViewModel, login: () -
             if (!saved && more) item { GlassButton(if (recentNews) "继续检索更早新闻" else "下一页", { search(true) }, backdrop = ambient, enabled = !loading) }
         }
         EdgeVeil(backdrop, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 165.dp))
-        EdgeVeil(backdrop, false, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom + 80.dp))
+        GestureBarVeil(backdrop, Modifier.align(Alignment.BottomCenter))
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             GlassPanel(Modifier.fillMaxWidth(), backdrop) {
