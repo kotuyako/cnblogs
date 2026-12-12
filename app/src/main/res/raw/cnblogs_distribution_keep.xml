@@ -1,0 +1,2 @@
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:discard="@drawable/glasmio_tapback_*,@drawable/glasmio_listening_*,@drawable/glasmio_adaptive_audio" />

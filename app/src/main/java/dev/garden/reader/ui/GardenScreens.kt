@@ -133,11 +133,11 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             Row(Modifier.fillMaxWidth().height(70.dp).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                GlassPanel(Modifier.weight(1f).height(50.dp), content, CircleShape) {
+                if (destination == 0) Spacer(Modifier.weight(1f)) else GlassPanel(Modifier.weight(1f).height(50.dp), content, CircleShape) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         CnblogsMark(Modifier.size(26.dp))
-                        Text(when (destination) { 1 -> "博客园新闻"; 2 -> "我的收藏"; else -> "博客园" },
+                        Text(if (destination == 1) "博客园新闻" else "我的收藏",
                             fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -374,12 +374,6 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
                             GlassToggle(state.dynamicColor, ambient, "莫奈取色") { model.dynamicColor(it); true }
                         })
                 } }
-                item { SectionLabel("显示") }
-                item { GlassGroup(ambient) {
-                    SettingRow(Icons.Outlined.BlurOn, "液态玻璃", "所有页面统一使用玻璃材质；Android 12 起支持真实背景模糊。", {})
-                    GroupDivider()
-                    SettingRow(Icons.Outlined.Fullscreen, "全面沉浸", "状态栏与底部手势区保持透明，交互控件避让系统手势。", {})
-                } }
             }
             if (page == "阅读") {
                 item { SectionLabel("正文") }
@@ -392,7 +386,6 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
                         GlassButton("+", { model.fontSize((state.fontSize + 2).coerceAtMost(26f)) }, backdrop = ambient, enabled = state.fontSize < 26)
                     }
                 } }
-                item { GlassGroup(ambient) { SettingRow(Icons.Outlined.Swipe, "原生阅读手势", "打开与关闭文章使用弹性过渡；返回手势支持跟手预览与取消回弹。", {}) } }
             }
             if (page == "通知") {
                 item { NotificationPreferences(ambient) }
@@ -420,12 +413,22 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
             }
             if (page == "关于") {
                 item { GlassGroup(ambient) { Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    CnblogsMark(Modifier.size(64.dp))
-                    Text("博客园 ${dev.garden.reader.features.ReleaseUpdates.VERSION}", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                    Text("Kotlin · Jetpack Compose · 全原生阅读", fontSize = 13.sp)
-                    Text("博客园第三方客户端，与博客园官方无关联。图标取自博客园官网资源，图标与文章版权归其权利人所有。",
-                        fontSize = 13.sp, lineHeight = 23.sp)
-                    Text("搜索当前加载的网页文章，收藏保存在本机。授权使用官方 PAT，不收集账号密码。", fontSize = 13.sp, lineHeight = 23.sp)
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val link = "https://github.com/${dev.garden.reader.features.ReleaseUpdates.REPOSITORY}"
+                    Text("版本 ${dev.garden.reader.features.ReleaseUpdates.VERSION}", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    val annotated = androidx.compose.ui.text.buildAnnotatedString {
+                        pushLink(androidx.compose.ui.text.LinkAnnotation.Clickable(link) {
+                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link))
+                            try {
+                                context.startActivity(android.content.Intent(intent).setPackage("com.github.android"))
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                runCatching { context.startActivity(intent) }
+                            }
+                        })
+                        append(link)
+                        pop()
+                    }
+                    Text(annotated, color = MaterialTheme.colorScheme.primary)
                 } } }
             }
         }

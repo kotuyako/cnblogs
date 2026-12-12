@@ -1,6 +1,6 @@
 # 博客园 · 第三方 Android 原生客户端
 
-Kotlin + Jetpack Compose，版本 **1.7.0**（versionCode 8），最低 Android 12（API 31），包名 `dev.garden.reader`。本应用不是博客园官方客户端，与博客园官方无关联；名称和标志不代表官方认证。
+Kotlin + Jetpack Compose，版本 **1.7.1**（versionCode 9），最低 Android 12（API 31），包名 `dev.garden.reader`。本应用不是博客园官方客户端，与博客园官方无关联；名称和标志不代表官方认证。
 
 ## 1.7.0：Glasmio 界面重构
 
@@ -53,7 +53,7 @@ Kotlin + Jetpack Compose，版本 **1.7.0**（versionCode 8），最低 Android 
 
 ## 安装与更新
 
-[GitHub Releases](https://github.com/kotuyako/cnblogs/releases) 提供 APK。当前交付是 **debug 签名体验包**，不是商店正式发行包。同签名版本可覆盖安装并保留本机数据。请勿为解决签名错误而盲目卸载，否则会丢失本地数据。
+[GitHub Releases](https://github.com/kotuyako/cnblogs/releases) 提供 APK。1.7.1 使用非调试的 Release 构建并启用裁剪，沿用此前 GitHub 构建的本机签名以支持覆盖升级，不是应用商店签名。不同证书的安装包不能直接覆盖，请勿为解决签名错误而盲目卸载。
 
 「我的 → 检查更新」查询此仓库最新正式 Release，按数字比较版本。网络失败、限流、仓库无正式版本会显示错误，不误报「已是最新版」。发现更新后由用户打开发布页，不静默下载安装。
 

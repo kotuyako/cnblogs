@@ -10,11 +10,21 @@ android {
         applicationId = "dev.garden.reader"
         minSdk = 31
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.7.0"
+        versionCode = 9
+        versionName = "1.7.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
+    androidResources {
+        ignoreAssetsPatterns.add("<dir>sfcompose")
+    }
+    buildTypes {
+        release {
+            optimization { enable = true }
+            // Preserve upgrade compatibility with previous GitHub builds on this machine.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
