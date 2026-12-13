@@ -144,9 +144,11 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
         }
         if (destination == 5) {
             BackHandler(enabled = !searching) { destination = 4 }
-            Row(Modifier.statusBarsPadding().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassPanel(Modifier.statusBarsPadding().padding(10.dp), content, CircleShape) {
+            Row(Modifier.padding(end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回我的", { destination = 4 }, backdrop = content)
                 Text("我的收藏", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleLarge)
+            }
             }
         }
         AnimatedVisibility(!keyboard && navigationVisible, Modifier.align(Alignment.BottomCenter),
@@ -349,7 +351,7 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
     Box(Modifier.fillMaxSize()) {
         LiquidBackdrop(Modifier.fillMaxSize().recordGlassBackdrop(ambient))
         LazyColumn(Modifier.fillMaxSize().recordGlassBackdrop(content)
-            .then(if (page == "关于") Modifier else Modifier.background(MaterialTheme.colorScheme.background)),
+            .background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = top + 110.dp, bottom = bottom + 40.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp)) {
             item { Text(page, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 14.dp), fontSize = 36.sp, fontWeight = FontWeight.Bold) }
@@ -447,7 +449,8 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
         GestureBarVeil(content, Modifier.align(Alignment.BottomCenter))
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回我的", onBack, backdrop = content)
+            GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回我的", onBack,
+                backdrop = if (page == "关于") ambient else content)
         }
     }
 }

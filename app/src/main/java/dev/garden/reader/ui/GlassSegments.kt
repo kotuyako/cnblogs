@@ -22,6 +22,7 @@ internal fun GlassSegments(
 ) {
     if (labels.isEmpty()) return
     val items = remember(labels) { labels.mapIndexed { index, label -> index to label } }
+    ProvideGlassBackdrop(backdrop) {
     if (scrollable) {
         // Feed labels are intentionally not squeezed into equal cells on narrow devices.
         GlassPanel(modifier, backdrop, CircleShape) {
@@ -34,14 +35,15 @@ internal fun GlassSegments(
             )
         }
     } else {
-        ProvideGlassBackdrop(backdrop) {
+        GlassPanel(modifier, backdrop, CircleShape) {
             GlasmioSegmentedControl(
                 items = items,
                 selected = selected.takeIf { it in labels.indices },
                 onSelected = select,
-                modifier = modifier,
+                modifier = Modifier.fillMaxWidth(),
                 height = 48.dp,
             )
         }
+    }
     }
 }

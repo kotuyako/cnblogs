@@ -80,7 +80,8 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
     val colors = MaterialTheme.colorScheme
     BackHandler(enabled = state.posting) {}
     Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        GlassPanel(Modifier.fillMaxWidth().padding(10.dp), backdrop, androidx.compose.foundation.shape.CircleShape) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回正文", { if (!state.posting) close() }, backdrop = backdrop)
             Column(Modifier.weight(1f)) {
@@ -90,6 +91,7 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
             }
             IconButton(model::refresh, enabled = !busy) { Icon(Icons.Outlined.Refresh, "刷新评论") }
             TextButton({ menu = !menu }, enabled = !busy) { Text(if (menu) "收起" else "账号") }
+        }
         }
         if (menu) {
             Column(Modifier.padding(horizontal = 16.dp)) {

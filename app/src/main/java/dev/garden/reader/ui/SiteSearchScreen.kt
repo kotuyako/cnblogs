@@ -141,7 +141,7 @@ internal fun SiteSearchScreen(news: Boolean, model: GardenViewModel, login: () -
         GestureBarVeil(backdrop, Modifier.align(Alignment.BottomCenter))
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            GlassPanel(Modifier.fillMaxWidth(), backdrop) {
+            GlassPanel(Modifier.fillMaxWidth(), backdrop, androidx.compose.foundation.shape.CircleShape) {
                 Row(Modifier.fillMaxWidth().padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回", back, backdrop = backdrop)
                     BasicTextField(input, { input = it.take(100) }, Modifier.weight(1f).padding(horizontal = 10.dp),

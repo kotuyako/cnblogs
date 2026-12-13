@@ -34,7 +34,11 @@ data class GardenState(
 
 class GardenViewModel(application: Application) : AndroidViewModel(application) {
     val account = GardenAccountSession(application)
-    private val repository = GardenRepository(application)
+    private val repository = GardenRepository(application) { url ->
+        if (dev.garden.reader.features.CommentSession.enabled &&
+            Regex("""https://news\.cnblogs\.com/n/[0-9]+/?""").matches(url))
+            android.webkit.CookieManager.getInstance().getCookie(url) else null
+    }
     private val mutable = MutableStateFlow(GardenState(
         articles = repository.cached(Channel.HOME), bookmarks = repository.bookmarks(),
         theme = repository.theme, fontSize = repository.fontSize, dynamicColor = repository.dynamicColor, pureBlack = repository.pureBlack,

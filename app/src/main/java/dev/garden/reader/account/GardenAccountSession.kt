@@ -55,10 +55,21 @@ class GardenAccountSession(context: Context) {
                 val epoch = CommentSession.revision.value
                 mutable.value = AccountState(checking = true, revision = sessionRevision)
                 try {
-                    val (name, avatar) = CommentSession.currentUser(epoch)
+                    val (name, avatar, blog) = CommentSession.currentUser(epoch)
                     if (CommentSession.revision.value == epoch) mutable.value = AccountState(
                         siteVerified = true, displayName = name, avatar = avatar, revision = ++sessionRevision,
                         message = "已复用评论登录")
+                    if (blog != null) {
+                        val age = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val (code, html) = dev.garden.reader.features.PublicHttp.get(
+                                    "https://www.cnblogs.com/$blog/ajax/news", "www.cnblogs.com")
+                                if (code == 200) org.jsoup.Jsoup.parse(html).selectFirst("a[title^=入园时间]")
+                                    ?.text()?.takeIf { it.isNotBlank() } else null
+                            }.getOrNull()
+                        }
+                        if (CommentSession.revision.value == epoch) mutable.value = mutable.value.copy(seniority = age)
+                    }
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
                     if (CommentSession.revision.value == epoch) mutable.value = AccountState(

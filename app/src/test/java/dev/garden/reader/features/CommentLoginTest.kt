@@ -4,6 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CommentLoginTest {
+    @Test fun privateCommunityRoutesAndPaging() {
+        assertEquals("https://q.cnblogs.com/list/myquestion", Community.start(3, 4))
+        assertEquals(7, Community.labels(2).indices.map { Community.start(2, it) }.distinct().size)
+        val url = Community.flashUrl(5, 2)
+        assertEquals(true, url.contains("IngListType=mycomment&PageIndex=2"))
+        val page = Community.parse(2, """<li><a href="/u/test/">作者</a><span id="body_123">闪存正文</span></li>""", url, 2)
+        assertEquals("闪存正文", page.articles.single().title)
+    }
     @Test fun canonicalAuthorAndCommunityPages() {
         val a = AuthorRef("leikooo", "leikooo", null)
         assertEquals("https://www.cnblogs.com/leikooo", a.publicPage(1))

@@ -58,12 +58,12 @@ object CommentSession {
         val blog = AuthorRef.validBlog(field("blogApp"))
         val name = field("displayName") ?: blog ?: slug ?: error("站点未返回可识别的账号")
         val avatar = field("iconName")?.let { dev.garden.reader.data.WebContentParser.imageUrl(it, PROFILE) }
-        name.take(100) to avatar
+        Triple(name.take(100), avatar, blog)
     }
 
     private fun request(url: String, epoch: Long, referer: String, body: JSONObject? = null, csrf: String? = null): String {
         val endpoint = URL(url)
-        require(endpoint.protocol == "https" && (endpoint.host in setOf("www.cnblogs.com", "news.cnblogs.com", "ing.cnblogs.com") || url == PROFILE) &&
+        require(endpoint.protocol == "https" && (endpoint.host in setOf("www.cnblogs.com", "news.cnblogs.com", "ing.cnblogs.com", "q.cnblogs.com") || url == PROFILE) &&
             endpoint.port == -1 && endpoint.userInfo == null)
         val cookies = CookieManager.getInstance()
         val cookie = cookies.getCookie(url)
@@ -80,7 +80,7 @@ object CommentSession {
             if (url == PROFILE) {
                 conn.setRequestProperty("Accept", "application/json")
                 conn.setRequestProperty("Origin", "https://www.cnblogs.com")
-            } else if (endpoint.host != "ing.cnblogs.com") conn.setRequestProperty("X-Requested-With", "XMLHttpRequest")
+            } else if (endpoint.host != "q.cnblogs.com") conn.setRequestProperty("X-Requested-With", "XMLHttpRequest")
             if (body != null) {
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Origin", "https://www.cnblogs.com")
@@ -113,9 +113,11 @@ object CommentSession {
         } finally { conn.disconnect() }
     }
 
-    internal fun statuses(url: String): String {
-        require(URI(url).host == "ing.cnblogs.com")
-        return request(url, revision.value, "https://ing.cnblogs.com/")
+    internal fun community(url: String): String {
+        val uri = URI(url)
+        require((uri.host == "ing.cnblogs.com" && uri.rawPath == "/ajax/ing/GetIngList") ||
+            (uri.host == "q.cnblogs.com" && uri.rawPath == "/list/myquestion"))
+        return request(url, revision.value, "https://${uri.host}/")
     }
 
     suspend fun read(target: CommentTarget, page: Int): CommentPage {

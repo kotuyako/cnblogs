@@ -29,20 +29,20 @@ internal fun CommunityScreen(section: Int, model: GardenViewModel, account: Acco
     val behind = rememberGlassBackdrop()
     var tab by rememberSaveable(section) { mutableIntStateOf(0) }
     var query by remember(section, filtering) { mutableStateOf("") }
-    val signed = section != 2 || account.siteVerified
-    var rows by remember(section, tab, signed) { mutableStateOf(emptyList<Article>()) }
-    var cursor by remember(section, tab, signed) { mutableStateOf<String?>(null) }
-    var page by remember(section, tab, signed) { mutableIntStateOf(1) }
+    val signed = !(section == 2 || section == 3 && tab == 4) || account.siteVerified
+    var rows by remember(section, tab, signed, account.revision) { mutableStateOf(emptyList<Article>()) }
+    var cursor by remember(section, tab, signed, account.revision) { mutableStateOf<String?>(null) }
+    var page by remember(section, tab, signed, account.revision) { mutableIntStateOf(1) }
     var refresh by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember(section, tab, signed) { mutableStateOf<String?>(null) }
-    var detail by remember(section, tab, signed) { mutableStateOf<Article?>(null) }
-    LaunchedEffect(section, tab, signed, refresh, page) {
+    var error by remember(section, tab, signed, account.revision) { mutableStateOf<String?>(null) }
+    var detail by remember(section, tab, signed, account.revision) { mutableStateOf<Article?>(null) }
+    LaunchedEffect(section, tab, signed, account.revision, refresh, page) {
         busy = false
         if (!signed) return@LaunchedEffect
         busy = true
         error = null
-        val url = if (page == 1) Community.start(section, tab) else requireNotNull(cursor)
+        val url = if (page == 1) Community.start(section, tab) else cursor ?: run { busy = false; return@LaunchedEffect }
         try {
             val result = withContext(Dispatchers.IO) { Community.load(section, tab, url, page) }
             val merged = (if (page == 1) result.articles else rows + result.articles).distinctBy { it.url }
@@ -60,7 +60,7 @@ internal fun CommunityScreen(section: Int, model: GardenViewModel, account: Acco
             LazyColumn(Modifier.fillMaxSize(), state = scroll,
                 contentPadding = PaddingValues(14.dp, top + (if (filtering) 146.dp else 76.dp), 14.dp, bottom + 112.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                if (!signed) item { GlassButton("登录博客园查看闪存", login, Modifier.fillMaxWidth()) }
+                if (!signed) item { GlassButton(if (section == 2) "登录博客园查看闪存" else "登录查看我的问题", login, Modifier.fillMaxWidth()) }
                 if (busy && page == 1) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 val shown = rows.filter { query.isBlank() || (it.title + it.summary + it.author).contains(query.trim(), true) }
                 if (signed && !busy && error == null && shown.isEmpty()) item { Text(if (query.isBlank()) "暂无内容" else "已加载内容中没有匹配项") }
@@ -91,6 +91,7 @@ internal fun CommunityScreen(section: Int, model: GardenViewModel, account: Acco
                 }
                 if (error != null) item {
                     Text(error.orEmpty(), color = colors.error)
+                    if (section == 2 || section == 3 && tab == 4) TextButton(login) { Text("重新验证账号") }
                     GlassButton("重试", { refresh++ })
                 } else if (cursor != null) item {
                     GlassButton(if (busy) "加载中…" else "加载更多", { page++ }, Modifier.fillMaxWidth(), enabled = !busy)
@@ -98,7 +99,7 @@ internal fun CommunityScreen(section: Int, model: GardenViewModel, account: Acco
             }
         }
         Column(Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
-            GlassSegments(Community.labels(section), tab, { tab = it }, behind, Modifier.fillMaxWidth(), scrollable = section == 2)
+            GlassSegments(Community.labels(section), tab, { tab = it }, behind, Modifier.fillMaxWidth(), scrollable = section != 1)
             if (filtering) Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(query, { query = it }, Modifier.weight(1f).background(colors.surface), singleLine = true,
                     placeholder = { Text("筛选已加载内容") })
@@ -117,13 +118,16 @@ internal fun CommunityScreen(section: Int, model: GardenViewModel, account: Acco
             Surface(Modifier.fillMaxSize()) {
                 LazyColumn(contentPadding = PaddingValues(18.dp, top + 8.dp, 18.dp, bottom + 110.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    item { GlassButton("返回", { detail = null }) }
+                    item { Spacer(Modifier.height(60.dp)) }
                     item { AuthorLine(selected); Text(selected.title, style = MaterialTheme.typography.titleLarge) }
                     if (replies == null) item { LinearProgressIndicator() }
                     itemsIndexed(replies.orEmpty()) { index, body ->
                         if (index > 0) HorizontalDivider()
                         Text(body, lineHeight = 26.sp)
                     }
+                }
+                Box(Modifier.fillMaxSize().statusBarsPadding().padding(12.dp)) {
+                    GlassButton("返回", { detail = null }, backdrop = behind)
                 }
             }
         }

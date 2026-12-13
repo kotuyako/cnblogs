@@ -66,8 +66,12 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
     var toc by remember { mutableStateOf(false) }
     var comments by remember { mutableStateOf(false) }
     var chrome by remember { mutableStateOf(true) }
+    var parseError by remember(state.body) { mutableStateOf(false) }
     val blocks by produceState<List<NativeBlock>>(emptyList(), state.body) {
-        value = withContext(Dispatchers.Default) { state.body?.let(NativeDocument::parse).orEmpty() }
+        value = try {
+            withContext(Dispatchers.Default) { state.body?.let(NativeDocument::parse).orEmpty() }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { parseError = true; emptyList() }
     }
     val tables = remember(blocks) {
         var group = 0
@@ -115,10 +119,12 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                     CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.dp)
                 }
             }
-            state.bodyError?.let { error -> item(key = "error") {
+            (state.bodyError ?: if (parseError) "正文格式异常，请重试" else null)?.let { error -> item(key = "error") {
                 Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(error)
-                    GlassButton("重新加载", { model.open(article) }, backdrop = backdrop)
+                    if (!account.siteVerified && article.url.startsWith("https://news.cnblogs.com/"))
+                        GlassButton("登录博客园", onLogin)
+                    GlassButton("重新加载", { model.open(article) })
                 }
             } }
             itemsIndexed(blocks, key = { index, _ -> "block-$index" }) { index, block ->

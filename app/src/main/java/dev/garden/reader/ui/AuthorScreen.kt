@@ -84,10 +84,12 @@ fun AuthorScreen(author: AuthorRef, account: GardenAccountSession, open: (Articl
         }
         EdgeVeil(backdrop, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 90.dp))
         GestureBarVeil(backdrop, Modifier.align(Alignment.BottomCenter))
-        Row(Modifier.statusBarsPadding().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+        GlassPanel(Modifier.statusBarsPadding().padding(14.dp), backdrop, androidx.compose.foundation.shape.CircleShape) {
+        Row(Modifier.padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回", back, backdrop = backdrop)
             Text("作者主页", style = MaterialTheme.typography.titleLarge)
+        }
         }
     }
 }
