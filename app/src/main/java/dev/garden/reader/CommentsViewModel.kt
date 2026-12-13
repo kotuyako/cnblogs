@@ -15,7 +15,7 @@ data class CommentsState(val items: List<NativeComment> = emptyList(), val page:
     val loading: Boolean = false, val hasMore: Boolean = false, val posting: Boolean = false,
     val error: String? = null, val failedPage: Int? = null, val notice: String? = null,
     val draft: String = "", val source: String? = null, val uncertain: Boolean = false,
-    val webLoginRequired: Boolean = false, val oauthRead: Boolean = false)
+    val webLoginRequired: Boolean = false, val oauthRead: Boolean = false, val siteWrite: Boolean = false)
 
 class CommentsViewModel(private val article: Article, private val repository: CommentDataSource) : ViewModel() {
     private val target = CommentTarget.from(article)
@@ -23,7 +23,7 @@ class CommentsViewModel(private val article: Article, private val repository: Co
     val state = mutable.asStateFlow()
     private var readJob: Job? = null
     private var generation = 0
-    private var authorization: Pair<Boolean, Long>? = null
+    private var authorization: Triple<Boolean, Long, Long>? = null
     private var readToken: String? = null
     fun useReadToken(value: String?) {
         if (state.value.posting) return
@@ -32,15 +32,14 @@ class CommentsViewModel(private val article: Article, private val repository: Co
         refresh()
     }
     override fun onCleared() { readToken = null }
-    fun start(loggedIn: Boolean, revision: Long = 0) {
-        val next = loggedIn to revision
+    fun start(loggedIn: Boolean, revision: Long = 0, siteRevision: Long = 0) {
+        val next = Triple(loggedIn, revision, siteRevision)
         if (authorization != next) {
             authorization = next
             readToken = null
             readJob?.cancel()
             generation++
-            mutable.update { it.copy(items = emptyList(), page = 0, loading = false, hasMore = false,
-                error = null, failedPage = null, source = null, webLoginRequired = false, oauthRead = false) }
+            mutable.update { CommentsState(draft = it.draft, uncertain = it.uncertain || it.posting) }
             refresh()
         }
         else if (state.value.page == 0 && !state.value.loading && state.value.error == null) refresh()
@@ -62,6 +61,7 @@ class CommentsViewModel(private val article: Article, private val repository: Co
                 mutable.update { old ->
                     val merged = (if (page == 1) result.items else old.items + result.items).distinctBy { it.id }
                     old.copy(items = merged, page = page, loading = false, source = result.source, uncertain = false,
+                        siteWrite = result.siteWrite,
                         hasMore = result.hasMore && (page == 1 || merged.size > old.items.size))
                 }
             } catch (c: CancellationException) { throw c }
@@ -72,7 +72,7 @@ class CommentsViewModel(private val article: Article, private val repository: Co
                     readToken = null
                     mutable.update { CommentsState(draft = it.draft, uncertain = it.uncertain, failedPage = 1,
                         error = "OAuth 读取授权失效或权限不足（HTTP $status），请更新访问令牌。") }
-                } else mutable.update { it.copy(loading = false,
+                } else mutable.update { it.copy(loading = false, siteWrite = false,
                     error = e.message ?: "评论读取失败", failedPage = page,
                     webLoginRequired = (e as? PublicCommentFailure)?.webLoginRequired == true) }
             }
@@ -80,19 +80,25 @@ class CommentsViewModel(private val article: Article, private val repository: Co
     }
     fun post(loggedIn: Boolean) {
         if (state.value.posting || state.value.loading || state.value.uncertain) return
-        if (!loggedIn) { mutable.update { it.copy(notice = "请先完成原生登录授权") }; return }
+        val site = state.value.siteWrite
+        if (authorization?.third != CommentSession.revision.value || CommentSession.enabled != site) return
+        if (!loggedIn && !site) { mutable.update { it.copy(notice = "请先登录") }; return }
         val destination = target ?: return
         val submitted = state.value.draft.trim()
         if (submitted.isBlank()) return
-        readJob?.cancel(); generation++
+        readJob?.cancel(); val ticket = ++generation
         mutable.update { it.copy(posting = true, error = null, notice = null) }
         viewModelScope.launch {
             try {
-                repository.post(destination, submitted)
+                if (site) repository.postSite(destination, submitted) else repository.post(destination, submitted)
+                if (ticket != generation) return@launch
                 mutable.update { it.copy(posting = false, draft = "", notice = "服务器已接受评论，正在刷新；审核或缓存可能延迟显示。") }
                 load(1)
             } catch (c: CancellationException) { throw c }
-            catch (e: Exception) { mutable.update { it.copy(posting = false, uncertain = true,
+            catch (e: Exception) {
+                if (ticket != generation) return@launch
+                mutable.update { it.copy(posting = false, uncertain = true,
+                webLoginRequired = (e as? PublicCommentFailure)?.webLoginRequired == true,
                 notice = "未确认发布成功：${e.message ?: "网络异常"}。请先刷新核对，勿直接重复提交。") } }
         }
     }

@@ -71,7 +71,8 @@ class AuthorViewModel(private val author: AuthorRef, private val repository: Aut
             }, onFailure = { current.copy(loadingMore = false, error = it.message ?: "作者文章加载失败", failedPage = page) }) }
         }
     }
-    private fun more(size: Int, page: Int, profile: AuthorProfile?): Boolean = size > 0 &&
+    private fun more(size: Int, page: Int, profile: AuthorProfile?): Boolean =
+        (repository as? AuthorRepository)?.publicHasMore ?: (size > 0 &&
         (profile?.pageSize == null || size >= profile.pageSize) &&
-        (profile?.postCount == null || profile.pageSize == null || page.toLong() * profile.pageSize < profile.postCount)
+        (profile?.postCount == null || profile.pageSize == null || page.toLong() * profile.pageSize < profile.postCount))
 }

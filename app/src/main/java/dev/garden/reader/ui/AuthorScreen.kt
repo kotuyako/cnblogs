@@ -56,21 +56,13 @@ fun AuthorScreen(author: AuthorRef, account: GardenAccountSession, open: (Articl
                                 Text(author.blog, style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        Text(presentation.title, style = MaterialTheme.typography.titleLarge)
-                        Text(presentation.subtitle, style = MaterialTheme.typography.bodyMedium)
-                        Text(presentation.biography, style = MaterialTheme.typography.bodySmall)
-                        Text(presentation.count)
-                        state.profile?.blogId?.let { Text("博客 ID：$it", style = MaterialTheme.typography.bodySmall) }
+                        state.profile?.title?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
+                        state.profile?.subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                        state.profile?.postCount?.let { Text("文章 $it 篇") }
                         if (presentation.stale) Text("以上为上次成功读取的资料，本次刷新失败。", color = MaterialTheme.colorScheme.error)
                         if (state.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                 } }
-                if (!identity.loggedIn) item(key = "authorize") {
-                    GlassPanel(Modifier.fillMaxWidth(), ambient) { Column(Modifier.padding(20.dp)) {
-                        Text("此接口需要官方认可的授权。现有 PAT 登录不保证这些旧版接口可用；不会把 Client Secret 放入 APP。")
-                        GlassButton("原生授权", onLogin, backdrop = ambient)
-                    } }
-                }
                 state.profileError?.let { error -> item(key = "profileError") {
                     Text("资料读取失败：$error", color = MaterialTheme.colorScheme.error)
                     GlassButton("重试资料及首页", model::refresh, backdrop = ambient, enabled = !state.refreshing)

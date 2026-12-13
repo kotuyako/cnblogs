@@ -30,9 +30,23 @@ object AuthorParser {
     fun parse(html: String, author: AuthorRef, page: Int): WebsitePage {
         val base = if (page == 1) author.url else "${author.url}?page=$page"
         val modern = WebContentParser.parse(html, base)
-        if (modern.articles.isNotEmpty()) return modern
+        val owned = modern.articles.filter {
+            AuthorRef.from(it.copy(blogApp = null))?.blog.equals(author.blog, true)
+        }
+        if (owned.isNotEmpty()) return WebsitePage(owned, modern.next)
         val doc = Jsoup.parse(html, base)
-        val rows = doc.select(".day, .entrylistItem, .post")
+        // A single .day can contain several sibling title/body/footer groups.
+        val rows = doc.select(".postTitle, .entrylistItem, .post").map { node ->
+            if (!node.hasClass("postTitle")) node else org.jsoup.nodes.Element("section").apply {
+                appendChild(node.clone())
+                var sibling = node.nextElementSibling()
+                while (sibling != null && !sibling.hasClass("postTitle")) {
+                    appendChild(sibling.clone())
+                    if (sibling.hasClass("postDesc")) break
+                    sibling = sibling.nextElementSibling()
+                }
+            }
+        }
         val articles = rows.mapNotNull { row ->
             val link = row.selectFirst(".postTitle a, .entrylistPosttitle a, h2 a") ?: return@mapNotNull null
             val url = WebContentParser.imageUrl(link.attr("href"), base) ?: return@mapNotNull null
@@ -42,10 +56,14 @@ object AuthorParser {
             val desc = row.selectFirst(".postDesc, .entrylistItemPostDesc")?.text().orEmpty()
             fun count(css: String) = row.selectFirst(css)?.text()?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() }
             Article(url, link.text(), author.name, summary, Regex("\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}").find(desc)?.value.orEmpty(),
-                avatar = author.avatar, views = count(".post-view-count"), comments = count(".post-comment-count"), likes = count(".post-digg-count"))
+                avatar = author.avatar, views = count(".post-view-count"), comments = count(".post-comment-count"), likes = count(".post-digg-count"), blogApp = author.blog)
         }.distinctBy { it.url }
-        val next = doc.select(".pager a, #nav_next_page a").firstOrNull { it.text().contains("下一页") || it.text().trim() == ">" }
-            ?.attr("href")?.let { WebContentParser.imageUrl(it, base) }?.takeIf { URI(it).host == "www.cnblogs.com" && URI(it).path.startsWith("/${author.blog}/") }
+        val next = doc.select("a[href]").firstOrNull { it.text().contains("下一页") || it.text().trim() == ">" }
+            ?.attr("href")?.let { WebContentParser.imageUrl(it, base) }?.takeIf {
+                val uri = URI(it)
+                uri.host == "www.cnblogs.com" && uri.path.trimEnd('/').equals("/${author.blog}", true) &&
+                    uri.query == "page=${page + 1}"
+            }
         return WebsitePage(articles, next)
     }
 }

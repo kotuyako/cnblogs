@@ -1,6 +1,8 @@
 # 博客园 · 第三方 Android 原生客户端
 
-Kotlin + Jetpack Compose，版本 **1.7.3**（versionCode 11），最低 Android 12（API 31），包名 `dev.garden.reader`。本应用不是博客园官方客户端，与博客园官方无关联；名称和标志不代表官方认证。
+Kotlin + Jetpack Compose，版本 **1.7.4**（versionCode 12），最低 Android 12（API 31），包名 `dev.garden.reader`。本应用不是博客园官方客户端，与博客园官方无关联；名称和标志不代表官方认证。
+
+当前版本暂不开放新登录，已移除网页登录和手动令牌输入。已有会话请覆盖安装保留，退出或失效后暂不能重新登录。公开作者文章不需要登录。旧版授权说明仅供历史参考。详见 [更新日志](CHANGELOG.md)。
 
 ## 1.7.0：Glasmio 界面重构
 

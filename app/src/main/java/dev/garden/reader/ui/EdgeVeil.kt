@@ -29,5 +29,5 @@ fun EdgeVeil(backdrop: GlassBackdrop, top: Boolean, modifier: Modifier = Modifie
 
 @Composable
 internal fun GestureBarVeil(backdrop: GlassBackdrop, modifier: Modifier) {
-    EdgeVeil(backdrop, false, modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars))
+    // Leave gesture navigation transparent without a second blur pass.
 }

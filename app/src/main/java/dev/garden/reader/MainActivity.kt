@@ -38,8 +38,14 @@ class MainActivity : ComponentActivity() {
     private fun readNotification(intent: Intent) {
         val url = intent.getStringExtra("article_url") ?: return
         if (!ContentParser.isCnblogsUrl(url) || !url.startsWith("https://")) return
-        dev.garden.reader.features.NotificationHistory.get(this).markRead(url)
-        notificationArticle = Article(url, intent.getStringExtra("article_title")?.take(500) ?: "博客园文章", "博客园", "", "")
+        val history = dev.garden.reader.features.NotificationHistory.get(this)
+        val saved = history.state.value.records.firstOrNull { it.article.url == url }?.article
+        history.markRead(url)
+        val fallback = Article(url, intent.getStringExtra("article_title")?.take(500) ?: "博客园文章",
+            intent.getStringExtra("article_author").orEmpty().take(100), "", "")
+        val article = saved ?: fallback
+        notificationArticle = article.copy(author = article.author.takeUnless { it.isBlank() || it == "博客园" }
+            ?: dev.garden.reader.features.AuthorRef.from(article)?.blog.orEmpty())
     }
 }
 
@@ -82,8 +88,8 @@ fun GardenApp(model: GardenViewModel = viewModel(), notificationArticle: Article
         }
         val openAuthor: (Article) -> Unit = { article -> AuthorRef.from(article)?.let(openAuthorRef) }
         val baseState = visits.firstOrNull()?.origin ?: state
-        LaunchedEffect(account.loggedIn) {
-            if (account.loggedIn && showLogin) {
+        LaunchedEffect(account.signedIn) {
+            if (account.signedIn && showLogin) {
                 showLogin = false
                 if (visits.isEmpty()) state.selected?.let(model::open)
             }

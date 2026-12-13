@@ -119,6 +119,7 @@ object ArticleNotifications {
         val article = pending.first().article
         val intent = Intent(context, MainActivity::class.java).apply {
             putExtra("article_url", article.url); putExtra("article_title", article.title)
+            putExtra("article_author", article.author)
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val contentIntent = PendingIntent.getActivity(context, JOB, intent,

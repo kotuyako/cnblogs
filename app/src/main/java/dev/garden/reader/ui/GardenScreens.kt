@@ -120,28 +120,17 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
             } else {
                 FeedList(state, model, destination, desiredChannel, query,
                     when (destination) { 1 -> newsScroll; 2 -> savedScroll; else -> homeScroll },
-                    topInset + if (destination == 0) 72.dp else 83.dp, bottomInset + 120.dp, onAuthor)
+                    topInset + if (destination == 0) 72.dp else 12.dp, bottomInset + 120.dp, onAuthor)
             }
         }
         // The veil begins at y=0, including the status bar. Controls float above the same feathered layer.
         EdgeVeil(content, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topInset + 8.dp))
         GestureBarVeil(content, Modifier.align(Alignment.BottomCenter))
-        if (destination != 3) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { headerHeight = it.height }
+        if (destination == 0) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { headerHeight = it.height }
             .graphicsLayer { translationY = -(headerHeight + 16.dp.toPx()) * headerFraction.coerceIn(0f, 1f) }
             .then(if (headerFraction >= .99f) Modifier.clearAndSetSemantics { } else Modifier)
             .statusBarsPadding()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-            if (destination != 0) Row(Modifier.fillMaxWidth().height(70.dp).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                GlassPanel(Modifier.weight(1f).height(50.dp), content, CircleShape) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CnblogsMark(Modifier.size(26.dp))
-                        Text(if (destination == 1) "博客园新闻" else "我的收藏",
-                            fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
             if (destination == 0) {
                 GlassSegments(homeCategories.map { it.second }, homeCategories.indexOfFirst { it.first == category },
                     { category = homeCategories[it].first }, content,
@@ -157,7 +146,7 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
                 FloatingNavigation(destination, { destination = it }, content, Modifier.weight(1f))
                 if (destination != 3) GlassIconButton(Icons.Outlined.Search,
                     when (destination) { 1 -> "搜索新闻"; 2 -> "搜索收藏"; else -> "搜索文章" },
-                    { searching = true }, Modifier.size(54.dp), content)
+                    { searching = true }, Modifier.size(54.dp), null)
             }
         }
         if (searching && destination <= 2) PredictiveGlassLayer(onDismiss = { searching = false }) { back ->
@@ -226,10 +215,7 @@ private fun FeedList(state: GardenState, model: GardenViewModel, destination: In
                 GlassButton(if (state.loadingMore) "正在读取下一页…" else "加载下一页", model::more,
                     Modifier.fillMaxWidth(), enabled = !state.loading && !state.loadingMore)
             }
-            if (articles.isNotEmpty()) item {
-                Text(if (saved) "收藏保存在当前设备" else "内容来自博客园网页 · ${channel.label}", Modifier.padding(8.dp),
-                    fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+
         }
     }
 }
@@ -319,15 +305,15 @@ private fun SettingsList(account: AccountState, scroll: LazyListState,
             Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
                 NativeAvatar(account.avatar, account.displayName ?: "园",
                     Modifier.align(Alignment.End).size(50.dp), onClick = {
-                        if (account.loggedIn) open("账号") else onLogin()
+                        if (account.signedIn) open("账号") else onLogin()
                     })
                 Text("设置", Modifier.padding(top = 22.dp, start = 4.dp), fontSize = 38.sp, fontWeight = FontWeight.Bold)
             }
         }
         item { SectionLabel("账号") }
         item { SettingsGroup {
-            SettingRow(Icons.Outlined.PersonOutline, account.displayName ?: "登录博客园", null, {
-                if (account.loggedIn) open("账号") else onLogin()
+            SettingRow(Icons.Outlined.PersonOutline, account.displayName ?: if (account.checking) "正在验证账号…" else "账号状态", null, {
+                if (account.signedIn) open("账号") else onLogin()
             })
         } }
         item { SectionLabel("应用") }
@@ -396,18 +382,23 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
                         horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         NativeAvatar(account.avatar, account.displayName ?: "园", Modifier.size(76.dp))
                         Column { Text(account.displayName ?: "尚未授权", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Text(if (account.loggedIn) "博客园 API 身份已验证" else "请重新授权", fontSize = 12.sp) }
+                            Text(when {
+                                account.siteVerified -> "博客园站点账号 · 与评论同步"
+                                account.loggedIn -> "博客园 API 身份已验证"
+                                account.checking -> "正在验证…"
+                                else -> "请重新授权"
+                            }, fontSize = 12.sp) }
                     }
                     GroupDivider()
                     ProfileInformation(account)
                     GroupDivider()
-                    SettingRow(Icons.Outlined.Refresh, "验证授权", account.message, model::refreshAccount)
+                    SettingRow(Icons.Outlined.Refresh, "刷新账号", null, model::refreshAccount)
                     GroupDivider()
-                    SettingRow(Icons.Outlined.Logout, if (confirmLogout) "确认退出登录" else "退出登录", "清除本机授权令牌，保留收藏", {
+                    SettingRow(Icons.Outlined.Logout, if (confirmLogout) "确认退出登录" else "退出登录", "退出后暂时无法重新登录，收藏保留", {
                         if (confirmLogout) { model.logout(); onBack() } else confirmLogout = true
                     })
                 } }
-                if (!account.loggedIn) item { GlassButton("原生授权", onLogin, Modifier.fillMaxWidth(), ambient) }
+                if (!account.signedIn) item { GlassButton("验证账号", onLogin, Modifier.fillMaxWidth(), ambient) }
             }
             if (page == "关于") {
                 item { GlassPanel(Modifier.fillMaxWidth(), ambient, RoundedCornerShape(36.dp)) {

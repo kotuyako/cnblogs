@@ -113,7 +113,6 @@ internal fun SiteSearchScreen(news: Boolean, model: GardenViewModel, login: () -
                 GlassPanel(Modifier.fillMaxWidth(), ambient) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("官方站内搜索需要 API 授权；本地收藏搜索不需要登录。")
-                        GlassButton("原生授权", login, backdrop = ambient)
                     }
                 }
             }

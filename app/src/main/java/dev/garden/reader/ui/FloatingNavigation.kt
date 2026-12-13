@@ -42,7 +42,7 @@ internal fun FloatingNavigation(destination: Int, select: (Int) -> Unit, backdro
     // The screen owns scroll-driven visibility; Glasmio owns finger tracking, cancellation,
     // lens springs and tab semantics. Don't stack a competing gesture detector over the bar.
     val expanded = remember { mutableFloatStateOf(0f) }
-    ProvideGlassBackdrop(backdrop) {
+    ProvideGlassBackdrop(null) {
         GlasmioIconProvider(resolver = gardenTabIcons) {
             GlasmioNavigationBar(
                 items = gardenTabs,

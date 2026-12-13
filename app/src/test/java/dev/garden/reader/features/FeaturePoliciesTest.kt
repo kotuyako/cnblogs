@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FeaturePoliciesTest {
+    @Test fun webCommentLinkUsesSiteAnchorAndRejectsExternalHosts() {
+        val url = "https://www.cnblogs.com/cmt/articles/19246558"
+        assertEquals("$url#!comments", CommentTarget.webUrl("$url#section"))
+        assertEquals("$url?foo=1#!comments", CommentTarget.webUrl("$url?foo=1"))
+        assertEquals("https://news.cnblogs.com/n/123/", CommentTarget.webUrl("https://news.cnblogs.com/n/123/"))
+        assertNull(CommentTarget.webUrl("https://www.cnblogs.com.example.com/cmt/p/123"))
+    }
     @Test fun officialCommentPagingAndArticleRoutes() {
         val target = requireNotNull(CommentTarget.from("https://www.cnblogs.com/cmt/articles/19246558"))
         assertEquals("/blogs/cmt/posts/19246558/comments?pageIndex=1&pageSize=20", target.pagePath(1))

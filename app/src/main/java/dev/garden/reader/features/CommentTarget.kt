@@ -14,6 +14,13 @@ data class CommentTarget(val path: String, val news: Boolean) {
 
     companion object {
         const val PAGE_SIZE = 20
+
+        // The blog's own comment manager handles this fragment after its AJAX request.
+        fun webUrl(url: String): String? {
+            val target = from(url) ?: return null
+            val article = url.substringBefore('#')
+            return if (target.news) article else "$article#!comments"
+        }
         fun from(article: Article): CommentTarget? {
             val legacy = from(article.url) ?: return null
             if (legacy.news) return legacy

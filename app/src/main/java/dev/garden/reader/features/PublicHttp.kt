@@ -5,7 +5,7 @@ import java.net.URI
 
 /** Public requests only. No cookies or account credentials; all responses are size bounded. */
 object PublicHttp {
-    fun get(url: String, allowedHost: String, limit: Int = 2 * 1024 * 1024): Pair<Int, String> {
+    fun get(url: String, allowedHost: String, limit: Int = 2 * 1024 * 1024, jsonAjax: Boolean = false): Pair<Int, String> {
         val uri = URI(url)
         require(uri.scheme == "https" && uri.host == allowedHost && uri.userInfo == null && uri.port in listOf(-1, 443))
         val connection = uri.toURL().openConnection() as HttpURLConnection
@@ -13,7 +13,12 @@ object PublicHttp {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 15_000; connection.readTimeout = 20_000
             connection.setRequestProperty("User-Agent", "CnblogsNative/1.4.0 (unofficial)")
-            connection.setRequestProperty("Accept", if (allowedHost == "api.github.com") "application/vnd.github+json" else "text/html")
+            connection.setRequestProperty("Accept", when {
+                jsonAjax -> "application/json"
+                allowedHost == "api.github.com" -> "application/vnd.github+json"
+                else -> "text/html"
+            })
+            if (jsonAjax) connection.setRequestProperty("X-Requested-With", "XMLHttpRequest")
             val status = connection.responseCode
             if (status !in 200..299) return status to ""
             return status to connection.inputStream.use { input ->

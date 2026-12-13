@@ -43,7 +43,12 @@ class GardenViewModel(application: Application) : AndroidViewModel(application) 
     private var feedJob: Job? = null
     private var bodyJob: Job? = null
 
-    init { refresh(); refreshAccount() }
+    init {
+        refresh()
+        viewModelScope.launch {
+            dev.garden.reader.features.CommentSession.revision.collect { account.refresh() }
+        }
+    }
 
     fun refreshAccount() { viewModelScope.launch { account.refresh() } }
 

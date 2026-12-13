@@ -8,8 +8,8 @@ import org.jsoup.Jsoup
 class PublicCommentFailure(message: String, val webLoginRequired: Boolean = false) : IOException(message)
 
 object PublicCommentProtocol {
-    const val BLOG_LOGIN_REQUIRED = "博客园网页返回 HTTP 200，但明确要求网页登录后才能查看评论。APP 的 PAT 授权不等于网页会话，未读取任何受限评论。"
-    const val NEWS_LOGIN_REQUIRED = "博客园新闻网页明确要求网页登录后才能查看评论。APP 的 PAT 授权不等于网页会话，未读取任何受限评论。"
+    const val BLOG_LOGIN_REQUIRED = "请在博客园网页登录后查看或发表评论。"
+    const val NEWS_LOGIN_REQUIRED = "请在博客园新闻网页登录后查看或发表评论。"
 
     fun blogUrl(target: CommentTarget, page: Int): String {
         require(page > 0 && !target.news)
@@ -33,7 +33,11 @@ object PublicCommentProtocol {
             throw PublicCommentFailure("博客园网页评论响应不是预期的 JSON；不能视为暂无评论。")
         }
         val form = response.opt("commentForm") as? String ?: ""
-        if (requiresWebLogin(form)) throw PublicCommentFailure(BLOG_LOGIN_REQUIRED, webLoginRequired = true)
+        if (requiresWebLogin(form)) {
+            val count = nonNegativeCount(response.opt("commentCount"))
+            val label = count?.takeIf { it > 0 }?.let { "共 $it 条评论。" }.orEmpty()
+            throw PublicCommentFailure(label + BLOG_LOGIN_REQUIRED, webLoginRequired = true)
+        }
         val html = response.opt("comments") as? String
             ?: throw PublicCommentFailure("博客园网页未返回 comments 字段；不能视为暂无评论。")
         val count = nonNegativeCount(response.opt("commentCount"))
@@ -41,7 +45,12 @@ object PublicCommentProtocol {
         val items = PublicCommentParser.parse(html, base)
         if (items.isEmpty()) {
             if (count == 0 && html.isBlank()) return CommentPage(emptyList(), false, "博客园网页公开评论")
-            throw PublicCommentFailure("博客园网页显示有 $count 条评论，但未返回可读取的评论正文；可能需要网页会话或页面结构已变化。")
+            if (html.isBlank() || requiresWebLogin(html)) {
+                val canWrite = Jsoup.parse(form).selectFirst("#tbCommentBody") != null
+                throw PublicCommentFailure("共 $count 条评论，站点未提供第 $page 页正文。" +
+                    if (canWrite) "请稍后刷新。" else "请验证评论登录状态。", !canWrite)
+            }
+            throw PublicCommentFailure("共 $count 条评论，第 $page 页返回了 ${html.length} 字符的片段，但未识别出评论正文。")
         }
         return CommentPage(items, hasNextPage(html, page), "博客园网页公开评论")
     }

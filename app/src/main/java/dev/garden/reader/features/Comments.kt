@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import dev.garden.reader.data.Article
 
 interface CommentDataSource {
+    suspend fun postSite(target: CommentTarget, text: String) { error("不支持站点发评") }
     suspend fun readWithOAuth(target: CommentTarget, page: Int, token: String): CommentPage =
         error("当前数据源不支持 OAuth")
     suspend fun read(article: Article, target: CommentTarget, page: Int): CommentPage
@@ -16,6 +17,7 @@ interface CommentDataSource {
 }
 
 class Comments(private val account: GardenAccountSession) : CommentDataSource {
+    override suspend fun postSite(target: CommentTarget, text: String) = CommentSession.publish(target, text)
     override suspend fun readWithOAuth(target: CommentTarget, page: Int, token: String): CommentPage {
         val raw = account.readComments(target, page, token)
         val rows = withContext(Dispatchers.Default) { OfficialCommentParser.parse(raw, news = target.news) }
@@ -23,6 +25,7 @@ class Comments(private val account: GardenAccountSession) : CommentDataSource {
     }
     override suspend fun read(article: Article, target: CommentTarget, page: Int): CommentPage {
         require(page > 0)
+        if (CommentSession.enabled) return CommentSession.read(target, page)
         // PAT and a website session are separate credentials. Never send PAT/cookies to public URLs.
         var officialFailure: Exception? = null
         if (account.state.value.loggedIn) {
@@ -38,7 +41,7 @@ class Comments(private val account: GardenAccountSession) : CommentDataSource {
         try {
             return withContext(Dispatchers.IO) {
                 if (!target.news) {
-                    val (status, raw) = PublicHttp.get(PublicCommentProtocol.blogUrl(target, page), "www.cnblogs.com")
+                    val (status, raw) = PublicHttp.get(PublicCommentProtocol.blogUrl(target, page), "www.cnblogs.com", jsonAjax = true)
                     check(status == 200) { "博客园网页评论接口 HTTP $status；未读取评论。" }
                     PublicCommentProtocol.blog(raw, article.url, page)
                 } else {

@@ -15,6 +15,7 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import dev.garden.reader.data.ContentParser
 import dev.garden.reader.data.WebContentParser
+import dev.garden.reader.features.CommentSession
 import java.net.HttpURLConnection
 import java.net.URI
 import java.security.KeyStore
@@ -26,10 +27,15 @@ import javax.crypto.spec.GCMParameterSpec
 data class AccountState(val loggedIn: Boolean = false, val displayName: String? = null,
     val checking: Boolean = false, val message: String? = null, val avatar: String? = null,
     val gardenNumber: String? = null, val joined: String? = null, val beans: String? = null,
-    val membership: String? = null, val seniority: String? = null, val revision: Long = 0)
+    val membership: String? = null, val seniority: String? = null, val revision: Long = 0,
+    val siteVerified: Boolean = false) {
+    val signedIn get() = loggedIn || siteVerified
+}
 
 /** Official PAT protocol. No browser cookies or guesses based on page markup. */
 class GardenAccountSession(context: Context) {
+    private val app = context.applicationContext
+    init { CommentSession.init(app) }
     private val preferences = context.getSharedPreferences("native_account", Context.MODE_PRIVATE)
     private val mutex = Mutex()
     private val mutable = MutableStateFlow(AccountState())
@@ -44,11 +50,27 @@ class GardenAccountSession(context: Context) {
     }
 
     suspend fun refresh() {
-        if (!mutex.tryLock()) return
-        try {
+        mutex.withLock {
+            if (CommentSession.enabled) {
+                val epoch = CommentSession.revision.value
+                mutable.value = AccountState(checking = true, revision = sessionRevision)
+                try {
+                    val (name, avatar) = CommentSession.currentUser(epoch)
+                    if (CommentSession.revision.value == epoch) mutable.value = AccountState(
+                        siteVerified = true, displayName = name, avatar = avatar, revision = ++sessionRevision,
+                        message = "已复用评论登录")
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    if (CommentSession.revision.value == epoch) mutable.value = AccountState(
+                        revision = ++sessionRevision, message = if (e is dev.garden.reader.features.PublicCommentFailure)
+                            e.message else "暂时无法验证评论账号，请稍后重试")
+                }
+                return
+            }
+            if (mutable.value.siteVerified || mutable.value.checking) mutable.value = AccountState(revision = ++sessionRevision)
             val token = withContext(Dispatchers.IO) { runCatching { readToken() }.getOrNull() }
             if (token != null) verify(token, persist = false)
-        } finally { mutex.unlock() }
+        }
     }
 
     private suspend fun verify(token: String, persist: Boolean) {
@@ -109,6 +131,7 @@ class GardenAccountSession(context: Context) {
 
     suspend fun logout() = mutex.withLock {
         withContext(Dispatchers.IO) { check(preferences.edit().clear().commit()) }
+        if (CommentSession.enabled) CommentSession.change(app, false)
         mutable.value = AccountState(message = "已退出，设备上的授权令牌已清除", revision = ++sessionRevision)
     }
 

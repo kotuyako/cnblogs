@@ -60,17 +60,41 @@ interface AuthorDataSource {
 
 /** Reuses the app's encrypted PAT session, host restriction, timeouts and bounded responses. */
 class AuthorRepository(private val account: GardenAccountSession) : AuthorDataSource {
+    var publicHasMore: Boolean? = null
+        private set
     private fun path(author: AuthorRef): String {
         require(AuthorRef.validBlog(author.blog) != null) { "无法可靠识别博客标识" }
         return "/blogs/${author.blog}"
     }
     override suspend fun profile(author: AuthorRef): AuthorProfile {
+        if (!account.state.value.loggedIn) return AuthorProfile(null, null, null, null)
         val raw = account.apiRequest(path(author))
         return withContext(Dispatchers.Default) { AuthorApiParser.profile(raw) }
     }
     override suspend fun posts(author: AuthorRef, page: Int): List<Article> {
         require(page > 0)
-        val raw = account.apiRequest("${path(author)}/posts?pageIndex=$page")
-        return withContext(Dispatchers.Default) { AuthorApiParser.posts(raw, author) }
+        path(author)
+        if (account.state.value.loggedIn && (page == 1 || publicHasMore == null)) {
+            try {
+                val raw = account.apiRequest("${path(author)}/posts?pageIndex=$page")
+                val items = withContext(Dispatchers.Default) { AuthorApiParser.posts(raw, author) }
+                publicHasMore = null
+                return items
+            } catch (e: dev.garden.reader.account.ApiRequestFailure) {
+                if (page != 1 || e.status !in listOf(401, 403)) throw e
+            }
+        }
+        val result = withContext(Dispatchers.IO) {
+            val url = if (page == 1) author.url else author.url.trimEnd('/') + "?page=$page"
+            val (status, html) = PublicHttp.get(url, "www.cnblogs.com")
+            check(status == 200) { "作者主页 HTTP $status" }
+            val parsed = AuthorParser.parse(html, author, page)
+            check(parsed.articles.isNotEmpty() || html.contains("暂无随笔") || html.contains("没有随笔")) {
+                "未识别到公开文章，请稍后重试"
+            }
+            parsed
+        }
+        publicHasMore = result.next != null
+        return result.articles
     }
 }
