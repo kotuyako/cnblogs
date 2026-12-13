@@ -24,15 +24,10 @@ import kotlinx.coroutines.launch
 internal fun ProfileInformation(account: AccountState) {
     Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("基本信息", fontWeight = FontWeight.SemiBold)
-        listOf("园号" to account.gardenNumber, "入园时间" to account.joined,
-            "园豆" to account.beans, "会员" to account.membership, "园龄" to account.seniority).forEach { (label, value) ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(value ?: "官方接口暂未提供", fontSize = 13.sp)
-            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("园龄", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(account.seniority ?: "官方接口暂未提供", fontSize = 13.sp)
         }
-        Text("这里仅显示官方接口实际返回的数据，不推算入园日期、不将 API 授权误认为 VIP 会员。", fontSize = 11.sp,
-            lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -94,7 +89,6 @@ internal fun UpdatePreferences(backdrop: GlassBackdrop) {
                 }
             }, Modifier.fillMaxWidth(), backdrop, enabled = !checking)
             url?.let { link -> GlassButton("查看发布版本", { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }, backdrop = backdrop) }
-            Text("不会静默下载或安装 APK；更新需要你确认。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

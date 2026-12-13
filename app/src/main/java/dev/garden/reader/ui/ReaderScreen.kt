@@ -1,8 +1,12 @@
 package dev.garden.reader.ui
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -21,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.LinkAnnotation
@@ -63,6 +69,14 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
     val blocks by produceState<List<NativeBlock>>(emptyList(), state.body) {
         value = withContext(Dispatchers.Default) { state.body?.let(NativeDocument::parse).orEmpty() }
     }
+    val tables = remember(blocks) {
+        var group = 0
+        blocks.map { block ->
+            if (block.tableRow?.first == true) group++
+            group
+        }
+    }
+    val tableScrolls = remember(blocks) { mutableMapOf<Int, androidx.compose.foundation.ScrollState>() }
     TrackReading(article.url, visible && !state.bodyLoading && state.bodyError == null && blocks.isNotEmpty() && !toc && !comments)
     LaunchedEffect(scroll) {
         var previous = 0
@@ -109,8 +123,8 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                     if (!account.loggedIn) GlassButton("原生授权后重试", onLogin, backdrop = backdrop)
                 }
             } }
-            itemsIndexed(blocks, key = { index, _ -> "block-$index" }) { _, block ->
-                NativeArticleBlock(block, state.fontSize, Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp)) { link ->
+            itemsIndexed(blocks, key = { index, _ -> "block-$index" }) { index, block ->
+                val openLink: (String) -> Unit = { link ->
                     val target = ReaderNavigation.target(link, article.url, blocks)
                     if (target != null) {
                         scope.launch { scroll.animateScrollToItem(target, chapterOffset) }
@@ -121,6 +135,14 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                     }
                 }
+                val table = block.tableRow
+                if (table != null) {
+                    val horizontal = remember(tableScrolls, tables[index]) {
+                        tableScrolls.getOrPut(tables[index]) { androidx.compose.foundation.ScrollState(0) }
+                    }
+                    ArticleTableRow(table, horizontal, state.fontSize, openLink)
+                } else NativeArticleBlock(block, state.fontSize,
+                    Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp), openLink)
             }
             if (!state.bodyLoading && state.bodyError == null && blocks.isNotEmpty()) item(key = "end") {
                 Text("— 全文完 · 内容版权归原作者所有 —", Modifier.fillMaxWidth().padding(24.dp),
@@ -154,8 +176,19 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                 }
             }
         }
-        GlassSheet("文章目录", backdrop, dismiss = { toc = false }, visible = toc) {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 390.dp)) {
+        BackHandler(toc) { toc = false }
+        if (toc) Box(Modifier.fillMaxSize().clickable(indication = null, interactionSource = null,
+            onClickLabel = "关闭文章目录") { toc = false })
+        val anchor = TransformOrigin(.93f, 1f)
+        AnimatedVisibility(toc, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 90.dp)
+            .widthIn(max = 360.dp).fillMaxWidth(.88f),
+            enter = fadeIn() + scaleIn(spring(dampingRatio = .78f, stiffness = Spring.StiffnessMediumLow),
+                initialScale = .22f, transformOrigin = anchor),
+            exit = fadeOut() + scaleOut(targetScale = .22f, transformOrigin = anchor)) {
+            GlassPanel(Modifier.fillMaxWidth(), backdrop, RoundedCornerShape(32.dp), onClick = {}) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 390.dp).padding(horizontal = 20.dp),
+                contentPadding = PaddingValues(vertical = 14.dp)) {
+                item { Text("文章目录", Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.titleLarge) }
                 if (blocks.none { it.kind == "heading" }) item {
                     Text("这篇文章没有章节标题", Modifier.padding(vertical = 18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -165,9 +198,48 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                     }.padding(start = ((block.level - 1) * 10).dp, top = 14.dp, bottom = 14.dp))
                 } }
             }
+            }
         }
         if (comments) PredictiveGlassLayer(onDismiss = { comments = false }) { back ->
             CommentsSheet(article, model.account, backdrop, onLogin, back, onCommentAuthor)
+        }
+    }
+}
+
+@Composable
+private fun ArticleTableRow(row: dev.garden.reader.data.NativeTableRow, scroll: androidx.compose.foundation.ScrollState,
+    fontSize: Float, onLink: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(topStart = if (row.first) 18.dp else 0.dp, topEnd = if (row.first) 18.dp else 0.dp,
+        bottomStart = if (row.last) 18.dp else 0.dp, bottomEnd = if (row.last) 18.dp else 0.dp)
+    val grid = colors.outline.copy(alpha = .33f)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        .padding(top = if (row.first) 12.dp else 0.dp, bottom = if (row.last) 12.dp else 0.dp)
+        .clip(shape).background(Brush.horizontalGradient(listOf(colors.surfaceContainerLow, colors.surfaceContainer)))) {
+        val width = maxOf(maxWidth, (row.widths.size * 85).dp)
+        Row(Modifier.horizontalScroll(scroll).width(width).height(IntrinsicSize.Min)) {
+            var index = 0
+            row.cells.forEach { cell ->
+                val weight = row.widths.subList(index, index + cell.columns).sum()
+                index += cell.columns
+                val styled = buildAnnotatedString {
+                    cell.spans.forEach { span ->
+                        val style = SpanStyle(color = if (span.code) colors.tertiary else if (span.link != null) colors.primary else colors.onSurface,
+                            fontFamily = if (span.code) FontFamily.Monospace else null,
+                            fontWeight = if (span.bold || cell.header) FontWeight.SemiBold else null,
+                            fontStyle = if (span.italic) FontStyle.Italic else null)
+                        if (span.link != null) withLink(LinkAnnotation.Clickable(span.link, TextLinkStyles(style = style),
+                            { onLink(span.link) })) { append(span.text) }
+                        else withStyle(style) { append(span.text) }
+                    }
+                }
+                Box(Modifier.weight(weight).fillMaxHeight().heightIn(min = 48.dp)
+                    .then(if (cell.header) Modifier.background(colors.surfaceContainerHighest) else Modifier)
+                    .border(.5.dp, grid).padding(horizontal = 11.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(styled, fontSize = (fontSize - 2).coerceAtLeast(13f).sp, lineHeight = (fontSize * 1.5f).sp)
+                }
+            }
+            if (index < row.widths.size) Spacer(Modifier.weight(row.widths.drop(index).sum()).fillMaxHeight().border(.5.dp, grid))
         }
     }
 }

@@ -7,9 +7,11 @@ import org.jsoup.nodes.TextNode
 
 data class NativeSpan(val text: String, val bold: Boolean = false, val italic: Boolean = false,
     val code: Boolean = false, val link: String? = null)
+data class NativeCell(val spans: List<NativeSpan>, val header: Boolean, val columns: Int)
+data class NativeTableRow(val cells: List<NativeCell>, val widths: List<Float>, val first: Boolean, val last: Boolean)
 data class NativeBlock(val kind: String, val spans: List<NativeSpan> = emptyList(),
     val level: Int = 0, val source: String? = null, val caption: String = "", val language: String = "",
-    val anchor: String? = null) {
+    val anchor: String? = null, val tableRow: NativeTableRow? = null) {
     val text: String get() = spans.joinToString("") { it.text }
 }
 
@@ -48,8 +50,39 @@ object NativeDocument {
                 }
                 tag == "table" -> {
                     flush()
-                    node.select("tr").forEach { row -> result += NativeBlock("table",
-                        listOf(NativeSpan(row.children().joinToString("    │    ") { it.text() }))) }
+                    val rows = node.select("tr").toList().filter { it.closest("table") == node }.map { row ->
+                        row.children().toList().filter { it.normalName() in setOf("th", "td") }.map { cell ->
+                            val spans = mutableListOf<NativeSpan>()
+                            fun inline(n: Node, styled: NativeSpan) {
+                                if (n is TextNode) { spans += styled.copy(text = n.text()); return }
+                                if (n !is Element || n.normalName() in setOf("script", "style", "table")) return
+                                val t = n.normalName()
+                                if (t == "br") spans += styled.copy(text = "\n")
+                                val style = styled.copy(bold = styled.bold || t in setOf("strong", "b"),
+                                    italic = styled.italic || t in setOf("em", "i"), code = styled.code || t == "code",
+                                    link = if (t == "a") n.attr("href").let { href ->
+                                        href.takeIf { it.startsWith("#") && it.length > 1 } ?: ContentParser.safeWebUrl(href)
+                                    } else styled.link)
+                                n.childNodes().forEach { inline(it, style) }
+                            }
+                            cell.childNodes().forEach { inline(it, NativeSpan("")) }
+                            NativeCell(spans, cell.normalName() == "th", cell.attr("colspan").toIntOrNull()?.coerceIn(1, 32) ?: 1)
+                        }
+                    }.filter { it.isNotEmpty() }
+                    val widths = MutableList(rows.maxOfOrNull { row -> row.sumOf { it.columns } } ?: 0) { 1f }
+                    rows.forEach { row ->
+                        var start = 0
+                        row.forEach { cell ->
+                            if (cell.columns == 1) widths[start] = maxOf(widths[start],
+                                (cell.spans.sumOf { it.text.length } / 10f).coerceIn(1f, 3.5f))
+                            start += cell.columns
+                        }
+                    }
+                    rows.forEachIndexed { index, cells ->
+                        val spans = cells.flatMapIndexed { i, cell -> (if (i == 0) emptyList() else listOf(NativeSpan("    │    "))) + cell.spans }
+                        result += NativeBlock("table", spans, anchor = node.id().takeIf { index == 0 && it.isNotBlank() },
+                            tableRow = NativeTableRow(cells, widths, index == 0, index == rows.lastIndex))
+                    }
                 }
                 tag == "hr" -> { flush(); result += NativeBlock("rule") }
                 tag == "br" -> pending.add(NativeSpan("\n"))
