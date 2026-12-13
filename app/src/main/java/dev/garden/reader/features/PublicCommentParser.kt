@@ -3,7 +3,8 @@ package dev.garden.reader.features
 import dev.garden.reader.data.WebContentParser
 import org.jsoup.Jsoup
 
-data class NativeComment(val id: String, val author: String, val date: String, val body: String, val avatar: String?, val authorUrl: String? = null) {
+data class NativeComment(val id: String, val author: String, val date: String, val body: String, val avatar: String?, val authorUrl: String? = null,
+    val floor: Int? = null) {
     fun authorRef(): AuthorRef? = AuthorRef.fromUrl(authorUrl, author, avatar)
 }
 data class CommentPage(val items: List<NativeComment>, val hasMore: Boolean, val source: String)

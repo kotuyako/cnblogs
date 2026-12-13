@@ -5,7 +5,7 @@ import org.json.JSONObject
 import org.jsoup.Jsoup
 
 /** The website can return HTTP 200 while withholding all comments behind a login gate. */
-class PublicCommentFailure(message: String) : IOException(message)
+class PublicCommentFailure(message: String, val webLoginRequired: Boolean = false) : IOException(message)
 
 object PublicCommentProtocol {
     const val BLOG_LOGIN_REQUIRED = "博客园网页返回 HTTP 200，但明确要求网页登录后才能查看评论。APP 的 PAT 授权不等于网页会话，未读取任何受限评论。"
@@ -33,7 +33,7 @@ object PublicCommentProtocol {
             throw PublicCommentFailure("博客园网页评论响应不是预期的 JSON；不能视为暂无评论。")
         }
         val form = response.opt("commentForm") as? String ?: ""
-        if (requiresWebLogin(form)) throw PublicCommentFailure(BLOG_LOGIN_REQUIRED)
+        if (requiresWebLogin(form)) throw PublicCommentFailure(BLOG_LOGIN_REQUIRED, webLoginRequired = true)
         val html = response.opt("comments") as? String
             ?: throw PublicCommentFailure("博客园网页未返回 comments 字段；不能视为暂无评论。")
         val count = nonNegativeCount(response.opt("commentCount"))
@@ -48,7 +48,7 @@ object PublicCommentProtocol {
 
     fun news(raw: String, base: String, permissionHtml: String? = null): CommentPage {
         if (requiresWebLogin(raw) || permissionHtml?.let(::requiresWebLogin) == true) {
-            throw PublicCommentFailure(NEWS_LOGIN_REQUIRED)
+            throw PublicCommentFailure(NEWS_LOGIN_REQUIRED, webLoginRequired = true)
         }
         val items = PublicCommentParser.parse(raw, base)
         if (items.isEmpty()) {

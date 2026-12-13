@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -47,7 +48,11 @@ internal fun ArticleCommentsPreview(article: Article, account: GardenAccountSess
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("文章评论", style = MaterialTheme.typography.titleLarge)
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error); GlassButton("重试评论", model::retry, enabled = !state.loading) }
+            state.error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+                if (state.webLoginRequired) BrowserCommentButton(article.url)
+                else GlassButton("重试评论", model::retry, enabled = !state.loading)
+            }
             if (state.page > 0 && state.items.isEmpty() && !state.loading && state.error == null) Text("暂无评论")
             state.items.take(2).forEach { item ->
                 Text("${item.author} · ${item.date}", style = MaterialTheme.typography.labelMedium)
@@ -67,6 +72,8 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
     val state by model.state.collectAsStateWithLifecycle()
     val target = remember(article.url, article.blogApp) { CommentTarget.from(article) }
     val content = rememberGlassBackdrop()
+    var editToken by remember(article.url) { mutableStateOf(false) }
+    var token by remember(article.url) { mutableStateOf("") }
     BackHandler(enabled = state.posting) { }
     val top = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
     val bottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -74,14 +81,34 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
         LazyColumn(Modifier.fillMaxSize().recordGlassBackdrop(content).background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = top + 85.dp, bottom = bottom + 60.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item { Text(state.source, style = MaterialTheme.typography.bodySmall) }
+            state.source?.let { source -> item { Text(source, style = MaterialTheme.typography.bodySmall) } }
             if (target == null) item { Text("该文章类型暂无可用评论接口。") }
             state.notice?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
             state.error?.let { item {
                 Text(it, color = MaterialTheme.colorScheme.error)
-                GlassButton("重试失败页", model::retry, backdrop = backdrop, enabled = !state.loading && !state.posting)
+                if (state.webLoginRequired) BrowserCommentButton(article.url, backdrop)
+                else if (target != null) GlassButton("重试失败页", model::retry, backdrop = backdrop, enabled = !state.loading && !state.posting)
             } }
             if (state.loading) item { CircularProgressIndicator(Modifier.size(24.dp)) }
+            if (target != null && (state.error != null || state.oauthRead || editToken)) item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (state.oauthRead) GlassButton("清除本篇临时读取授权", { model.useReadToken(null) },
+                        enabled = !state.posting)
+                    else if (!editToken) GlassButton("使用已有 OAuth 访问令牌读取", { editToken = true })
+                    else {
+                        Text("仅填写博客园签发的短期 access_token，不要填写密码、Client Secret 或刷新令牌。仅用于本篇评论读取，不保存到磁盘。")
+                        GlassInput(token, { token = it.trim() }, "OAuth access_token", password = true)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GlassButton("取消", { token = ""; editToken = false })
+                            GlassButton("读取评论", {
+                                model.useReadToken(token)
+                                token = ""; editToken = false
+                            }, enabled = !state.posting && !state.loading && token.isNotBlank() &&
+                                token.none { it.isWhitespace() || it.isISOControl() })
+                        }
+                    }
+                }
+            }
             if (state.page > 0 && state.items.isEmpty() && !state.loading && state.error == null) item { Text("暂无评论，欢迎交流。") }
             itemsIndexed(state.items, key = { _, item -> item.id }) { index, item ->
                 GlassPanel(Modifier.fillMaxWidth(), backdrop) {
@@ -95,7 +122,7 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
                                     style = MaterialTheme.typography.titleMedium)
                                 Text(item.date, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text("#${index + 1}", fontSize = 11.sp)
+                            Text("#${item.floor ?: (index + 1)}", fontSize = 11.sp)
                         }
                         Text(item.body, fontSize = 16.sp, lineHeight = 27.sp)
                     }
@@ -107,7 +134,7 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
             } }
             if (!identity.loggedIn && target != null) item {
                 GlassPanel(Modifier.fillMaxWidth(), backdrop) { Column(Modifier.padding(20.dp)) {
-                    Text("接口需要认可的授权及对应权限。PAT 账号登录成功不代表旧版评论接口接受该 PAT；不会改用网页爬取。")
+                    Text("APP 的 PAT 授权和网页登录相互独立。旧版评论接口不一定接受 PAT，APP 不会读取浏览器登录凭据。")
                     GlassButton("原生登录授权", onLogin, backdrop = backdrop)
                 } }
             }
@@ -132,4 +159,17 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
             Text("评论", style = MaterialTheme.typography.titleLarge)
         }
     }
+}
+
+@Composable
+private fun BrowserCommentButton(url: String, backdrop: GlassBackdrop? = null) {
+    if (CommentTarget.from(url) == null) return
+    val context = LocalContext.current
+    GlassButton("在浏览器打开原文", {
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+        try { context.startActivity(intent) }
+        catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, "没有可打开原文的浏览器", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }, backdrop = backdrop)
 }

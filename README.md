@@ -1,6 +1,6 @@
 # 博客园 · 第三方 Android 原生客户端
 
-Kotlin + Jetpack Compose，版本 **1.7.2**（versionCode 10），最低 Android 12（API 31），包名 `dev.garden.reader`。本应用不是博客园官方客户端，与博客园官方无关联；名称和标志不代表官方认证。
+Kotlin + Jetpack Compose，版本 **1.7.3**（versionCode 11），最低 Android 12（API 31），包名 `dev.garden.reader`。本应用不是博客园官方客户端，与博客园官方无关联；名称和标志不代表官方认证。
 
 ## 1.7.0：Glasmio 界面重构
 
@@ -68,6 +68,8 @@ Kotlin + Jetpack Compose，版本 **1.7.2**（versionCode 10），最低 Android
 公开正文失败时可尝试官方授权正文接口；授权正文只存当前内存，不写磁盘。PAT 不等于网站会员会话，不保证能读取受限内容。账号身份有效也不代表每个 API 都有权限。
 
 ## 评论与搜索
+
+1.7.3：加载失败时，可选择用已有的短期 OAuth access_token 读取当前文章的评论。只在内存中使用，可手动清除；401/403 时自动清除。请勿输入密码、Client Secret 或刷新令牌。此功能不会自动取得授权，也不用于发布评论。
 
 博文评论：`/api/blogs/{blogApp}/posts/{postId}/comments`；新闻评论：`/api/news/{newsId}/comments`。输入点击发布后会以你的账号公开发送，发送中禁用重复提交；不自动重试。网络中断时应先刷新确认，避免重复发布。
 

@@ -112,16 +112,23 @@ class GardenAccountSession(context: Context) {
         mutable.value = AccountState(message = "已退出，设备上的授权令牌已清除", revision = ++sessionRevision)
     }
 
-    /** Exact official host only; redirects disabled so bearer credentials never follow a Location. */
-    suspend fun apiRequest(path: String, body: JSONObject? = null): String = withContext(Dispatchers.IO) {
+    suspend fun apiRequest(path: String, body: JSONObject? = null): String = request(path, body, null)
+
+    // A short-lived OAuth token may only read a validated comment route. Never persist it as a PAT.
+    suspend fun readComments(target: dev.garden.reader.features.CommentTarget, page: Int, accessToken: String): String {
+        require(accessToken.isNotBlank() && accessToken.none { it.isWhitespace() || it.isISOControl() })
+        return request(target.pagePath(page), null, accessToken)
+    }
+
+    private suspend fun request(path: String, body: JSONObject?, accessToken: String?): String = withContext(Dispatchers.IO) {
         check(path.startsWith("/") && !path.startsWith("//") && !path.contains("..") && !path.contains('#')) { "无效 API 路径" }
-        val token = readToken() ?: error("请先在我的页面完成原生授权")
+        val token = accessToken ?: readToken() ?: error("请先在我的页面完成原生授权")
         val connection = URI("https://api.cnblogs.com/api$path").toURL().openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000; connection.readTimeout = 20_000
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Authorization", "Bearer $token")
-            connection.setRequestProperty("Authorization-Type", "pat")
+            if (accessToken == null) connection.setRequestProperty("Authorization-Type", "pat")
             connection.setRequestProperty("Accept", "application/json")
             if (body != null) {
                 connection.requestMethod = "POST"; connection.doOutput = true

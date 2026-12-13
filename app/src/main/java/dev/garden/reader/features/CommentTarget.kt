@@ -4,7 +4,16 @@ import java.net.URI
 import dev.garden.reader.data.Article
 
 data class CommentTarget(val path: String, val news: Boolean) {
+    fun pagePath(page: Int): String {
+        require(page > 0)
+        val route = if (news) Regex("/news/[0-9]+/comments")
+            else Regex("/blogs/[A-Za-z0-9_-]+/posts/[0-9]+/comments")
+        require(route.matches(path))
+        return "$path?pageIndex=$page&pageSize=$PAGE_SIZE"
+    }
+
     companion object {
+        const val PAGE_SIZE = 20
         fun from(article: Article): CommentTarget? {
             val legacy = from(article.url) ?: return null
             if (legacy.news) return legacy
@@ -21,6 +30,7 @@ data class CommentTarget(val path: String, val news: Boolean) {
                 val segments = u.path.trim('/').split('/')
                 val blog = segments.firstOrNull()?.takeIf { it.matches(Regex("[A-Za-z0-9_-]+")) } ?: return null
                 val id = (Regex("/p/(\\d+)(?:\\.html|/[^?#]*)?/?$").find(u.path)
+                    ?: Regex("/articles/(\\d+)(?:\\.html|/[^?#]*)?/?$").find(u.path)
                     ?: Regex("/(\\d+)\\.html$").find(u.path))?.groupValues?.get(1) ?: return null
                 CommentTarget("/blogs/$blog/posts/$id/comments", false)
             } else null

@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FeaturePoliciesTest {
+    @Test fun officialCommentPagingAndArticleRoutes() {
+        val target = requireNotNull(CommentTarget.from("https://www.cnblogs.com/cmt/articles/19246558"))
+        assertEquals("/blogs/cmt/posts/19246558/comments?pageIndex=1&pageSize=20", target.pagePath(1))
+        assertEquals("/news/123/comments?pageIndex=2&pageSize=20", CommentTarget("/news/123/comments", true).pagePath(2))
+        assertTrue(runCatching { target.pagePath(0) }.isFailure)
+        assertTrue(runCatching { CommentTarget("/users", false).pagePath(1) }.isFailure)
+    }
     @Test fun blogCommentPath() {
         assertEquals("/blogs/alice/posts/123/comments", CommentTarget.from("https://www.cnblogs.com/alice/p/123.html")?.path)
     }
