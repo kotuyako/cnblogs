@@ -68,9 +68,9 @@ internal fun NativeCodeBlock(block: NativeBlock, fontSize: Float, modifier: Modi
         Row(Modifier.fillMaxWidth().background(if (dark) Color(0xFF20282D) else Color(0xFFE9EEF2)).padding(start = 16.dp, end = 5.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(block.language.ifBlank { "code" }, Modifier.weight(1f), fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            GlassIconButton(Icons.Outlined.Download, "保存完整代码", { export.launch("snippet." + when (block.language.lowercase()) {
+            SubtleAction(Icons.Outlined.Download, "保存完整代码", { export.launch("snippet." + when (block.language.lowercase()) {
                 "kotlin", "kt" -> "kt"; "java" -> "java"; "json" -> "json"; "python", "py" -> "py"; "javascript", "js" -> "js"; else -> "txt" }) })
-            GlassIconButton(Icons.Outlined.ContentCopy, "复制完整代码", { clipboard.setText(AnnotatedString(code)); message = "已复制完整代码" })
+            SubtleAction(Icons.Outlined.ContentCopy, "复制完整代码", { clipboard.setText(AnnotatedString(code)); message = "已复制完整代码" })
         }
         SelectionContainer {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -83,5 +83,13 @@ internal fun NativeCodeBlock(block: NativeBlock, fontSize: Float, modifier: Modi
         }
         if (preview.length < code.length) Text("长代码仅预览前 500 行 / 40000 字；复制或保存可获取完整内容。", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
         message?.let { Text(it, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+private fun SubtleAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, action: () -> Unit) {
+    androidx.compose.material3.IconButton(onClick = action) {
+        androidx.compose.material3.Icon(icon, label, Modifier.size(19.dp),
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = .58f))
     }
 }

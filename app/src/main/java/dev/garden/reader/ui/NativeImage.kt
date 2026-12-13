@@ -26,6 +26,37 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URI
 
+private suspend fun portrait(url: String): Bitmap {
+    val full = url.replaceFirst("https://pic.cnblogs.com/face/", "https://pic.cnblogs.com/avatar/")
+    return try { ImageStore.load(full) }
+    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+    catch (e: Exception) { if (full == url) throw e else ImageStore.load(url) }
+}
+
+@Composable
+internal fun ZoomAvatar(url: String?, name: String, modifier: Modifier) {
+    var expanded by remember(url) { mutableStateOf(false) }
+    NativeAvatar(url, name, modifier) { expanded = !url.isNullOrBlank() }
+    if (expanded && url != null) androidx.compose.ui.window.Dialog({ expanded = false }) {
+        PortraitCover(url, name, Modifier.fillMaxWidth().aspectRatio(1f).clickable { expanded = false }, true)
+    }
+}
+
+@Composable
+internal fun PortraitCover(url: String?, name: String, modifier: Modifier, fit: Boolean = false) {
+    val photo by produceState<Bitmap?>(null, url) {
+        value = null
+        value = try { url?.let { portrait(it) } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { null }
+    }
+    Box(modifier.background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+        photo?.let { Image(it.asImageBitmap(), name, Modifier.fillMaxSize(),
+            contentScale = if (fit) ContentScale.Fit else ContentScale.Crop) }
+            ?: Icon(Icons.Outlined.AccountCircle, name, Modifier.size(64.dp))
+    }
+}
+
 private object ImageStore {
     val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
@@ -80,7 +111,8 @@ private object ImageStore {
 @Composable
 fun NativeAvatar(url: String?, name: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val bitmap by produceState<Bitmap?>(null, url) {
-        value = try { url?.let { ImageStore.load(it) } }
+        value = null
+        value = try { url?.let { portrait(it) } }
             catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) { null }
     }

@@ -18,7 +18,7 @@ import io.github.neoruaa.glasmio.glass.progressiveBlurBackdrop
 @Composable
 fun EdgeVeil(backdrop: GlassBackdrop, top: Boolean, modifier: Modifier = Modifier) {
     val tint = MaterialTheme.colorScheme.background
-    val stops = if (top) listOf(tint.copy(alpha = .94f), tint.copy(alpha = .48f), Color.Transparent)
+    val stops = if (top) listOf(tint.copy(alpha = .45f), tint.copy(alpha = .12f), Color.Transparent)
         else listOf(Color.Transparent, tint.copy(alpha = .45f), tint.copy(alpha = .94f))
     Box(modifier) {
         Box(Modifier.matchParentSize().progressiveBlurBackdrop(backdrop, active = true, alpha = { 1f },

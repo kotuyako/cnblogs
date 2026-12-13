@@ -348,13 +348,35 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
     val top = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
     val bottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     var confirmLogout by remember { mutableStateOf(false) }
+    val limit = with(LocalDensity.current) { 136.dp.toPx() }
+    var pull by remember(page) { mutableFloatStateOf(0f) }
+    val stretch by animateFloatAsState(pull / limit, spring(stiffness = 500f))
+    val coverScroll = remember(page, limit) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (page != "账号" || source != NestedScrollSource.UserInput || available.y <= 0) return Offset.Zero
+                pull = (pull + available.y * .6f).coerceAtMost(limit)
+                return Offset(0f, available.y)
+            }
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (pull <= 0 || available.y >= 0) return Offset.Zero
+                val delta = available.y.coerceAtLeast(-pull)
+                pull += delta
+                return Offset(0f, delta)
+            }
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                pull = 0f
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         LiquidBackdrop(Modifier.fillMaxSize().recordGlassBackdrop(ambient))
-        LazyColumn(Modifier.fillMaxSize().recordGlassBackdrop(content)
+        LazyColumn(Modifier.fillMaxSize().nestedScroll(coverScroll).recordGlassBackdrop(content)
             .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = top + 110.dp, bottom = bottom + 40.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = if (page == "账号") 0.dp else top + 110.dp, bottom = bottom + 40.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp)) {
-            item { Text(page, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 14.dp), fontSize = 36.sp, fontWeight = FontWeight.Bold) }
+            if (page != "账号") item { Text(page, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 14.dp), fontSize = 36.sp, fontWeight = FontWeight.Bold) }
             if (page == "阅读统计") item { ReadingStatistics(ambient) }
             if (page == "外观") {
                 item { SectionLabel("外观") }
@@ -391,19 +413,21 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
             }
             if (page == "检查更新") item { UpdatePreferences(ambient) }
             if (page == "账号") {
-                item { GlassGroup(ambient) {
-                    Row(Modifier.fillMaxWidth().padding(22.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        NativeAvatar(account.avatar, account.displayName ?: "园", Modifier.size(76.dp))
-                        Column { Text(account.displayName ?: "尚未授权", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Text(when {
-                                account.siteVerified -> "博客园站点账号 · 与评论同步"
-                                account.loggedIn -> "博客园 API 身份已验证"
-                                account.checking -> "正在验证…"
-                                else -> "请重新授权"
-                            }, fontSize = 12.sp) }
+                item {
+                    val name = account.displayName ?: "我的账号"
+                    Box(Modifier.fillMaxWidth().height(top + 246.dp + 136.dp * stretch).clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))) {
+                        PortraitCover(account.avatar, name, Modifier.matchParentSize())
+                        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = .24f), Color.Black.copy(alpha = .78f)))))
+                        Column(Modifier.align(Alignment.BottomCenter).padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ZoomAvatar(account.avatar, name, Modifier.size(104.dp + 112.dp * stretch))
+                            Text(name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            Text("本地收藏  ·  ${state.bookmarks.size}", color = Color.White.copy(alpha = .86f))
+                        }
                     }
-                    GroupDivider()
+                }
+                item { GlassGroup(ambient) {
                     ProfileInformation(account)
                     GroupDivider()
                     SettingRow(Icons.Outlined.Refresh, "刷新账号", null, model::refreshAccount)

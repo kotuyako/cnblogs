@@ -66,6 +66,8 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
     var toc by remember { mutableStateOf(false) }
     var comments by remember { mutableStateOf(false) }
     var chrome by remember { mutableStateOf(true) }
+    var summary by remember(article.url) { mutableStateOf(false) }
+    if (summary) SummaryDialog(state.body.orEmpty()) { summary = false }
     var parseError by remember(state.body) { mutableStateOf(false) }
     val blocks by produceState<List<NativeBlock>>(emptyList(), state.body) {
         value = try {
@@ -161,6 +163,7 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 18.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回文章列表", onBack, backdrop = backdrop)
+            if (blocks.isNotEmpty()) GlassIconButton(Icons.Outlined.AutoAwesome, "AI 总结", { summary = true }, backdrop = backdrop)
         }
         GestureBarVeil(backdrop, Modifier.align(Alignment.BottomCenter))
         AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it },

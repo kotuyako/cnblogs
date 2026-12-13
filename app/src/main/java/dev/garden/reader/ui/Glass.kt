@@ -63,6 +63,7 @@ fun GlassPanel(
         navigationSurfaceColor = when {
             selected -> colors.primaryContainer.copy(alpha = .82f)
             backdrop == null -> colors.surfaceContainerHigh
+            shape == CircleShape -> Color.Transparent
             else -> null
         },
         sampleBackdrop = backdrop != null,

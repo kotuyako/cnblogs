@@ -50,7 +50,7 @@ fun AuthorScreen(author: AuthorRef, account: GardenAccountSession, open: (Articl
                 item(key = "profile") { GlassPanel(Modifier.fillMaxWidth(), ambient) {
                     Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            NativeAvatar(avatar, name, Modifier.size(64.dp))
+                            ZoomAvatar(avatar, name, Modifier.size(80.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(name.ifBlank { "昵称暂未提供" }, style = MaterialTheme.typography.headlineSmall)
                                 Text(author.blog, style = MaterialTheme.typography.bodySmall)
@@ -84,12 +84,10 @@ fun AuthorScreen(author: AuthorRef, account: GardenAccountSession, open: (Articl
         }
         EdgeVeil(backdrop, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 90.dp))
         GestureBarVeil(backdrop, Modifier.align(Alignment.BottomCenter))
-        GlassPanel(Modifier.statusBarsPadding().padding(14.dp), backdrop, androidx.compose.foundation.shape.CircleShape) {
-        Row(Modifier.padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.statusBarsPadding().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回", back, backdrop = backdrop)
             Text("作者主页", style = MaterialTheme.typography.titleLarge)
-        }
         }
     }
 }
