@@ -74,6 +74,8 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
     val homeScroll = rememberLazyListState()
     val newsScroll = rememberLazyListState()
+    val flashScroll = rememberLazyListState()
+    val questionScroll = rememberLazyListState()
     val savedScroll = rememberLazyListState()
     val settingsScroll = rememberLazyListState()
     var headerVisible by remember { mutableStateOf(true) }
@@ -97,7 +99,7 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
         }
     }
     LaunchedEffect(destination) { headerVisible = true; navigationVisible = true }
-    val activeScroll = when (destination) { 1 -> newsScroll; 2 -> savedScroll; 3 -> settingsScroll; else -> homeScroll }
+    val activeScroll = when (destination) { 1 -> newsScroll; 2 -> flashScroll; 3 -> questionScroll; 4 -> settingsScroll; 5 -> savedScroll; else -> homeScroll }
     LaunchedEffect(activeScroll) {
         snapshotFlow { activeScroll.firstVisibleItemIndex == 0 && activeScroll.firstVisibleItemScrollOffset < 8 }.collect { atTop ->
             if (atTop) { headerVisible = true; navigationVisible = true }
@@ -109,18 +111,21 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
     val setQuery: (String) -> Unit = { when (destination) { 1 -> newsQuery = it; 2 -> savedQuery = it; else -> homeQuery = it } }
     val desiredChannel = if (destination == 1) Channel.NEWS else category
     LaunchedEffect(destination, category) {
-        if (destination <= 1) model.selectChannel(desiredChannel)
+        if (destination == 0) model.selectChannel(desiredChannel)
     }
     LaunchedEffect(category) { homeScroll.scrollToItem(0) }
     Box(modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().nestedScroll(scrollChrome).recordGlassBackdrop(content).background(MaterialTheme.colorScheme.background)) {
-            if (destination == 3) {
+            if (destination == 4) {
                 SettingsList(account, settingsScroll, topInset + 20.dp, bottomInset + 116.dp,
-                    onLogin, { settingsPage = it })
+                    onLogin, { if (it == "收藏") destination = 5 else settingsPage = it })
+            } else if (destination in 1..3) {
+                CommunityScreen(destination, model, account, activeScroll, topInset, bottomInset, onLogin,
+                    searching && destination != 1, { searching = false })
             } else {
-                FeedList(state, model, destination, desiredChannel, query,
-                    when (destination) { 1 -> newsScroll; 2 -> savedScroll; else -> homeScroll },
-                    topInset + if (destination == 0) 72.dp else 12.dp, bottomInset + 120.dp, onAuthor)
+                FeedList(state, model, if (destination == 5) 2 else destination, desiredChannel, query,
+                    activeScroll,
+                    topInset + if (destination == 0) 72.dp else 70.dp, bottomInset + 120.dp, onAuthor)
             }
         }
         // The veil begins at y=0, including the status bar. Controls float above the same feathered layer.
@@ -137,20 +142,27 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp).fillMaxWidth())
             }
         }
+        if (destination == 5) {
+            BackHandler(enabled = !searching) { destination = 4 }
+            Row(Modifier.statusBarsPadding().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回我的", { destination = 4 }, backdrop = content)
+                Text("我的收藏", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleLarge)
+            }
+        }
         AnimatedVisibility(!keyboard && navigationVisible, Modifier.align(Alignment.BottomCenter),
             enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it }) {
             Row(Modifier.navigationBarsPadding()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .padding(horizontal = 16.dp, vertical = 10.dp).widthIn(max = 560.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FloatingNavigation(destination, { destination = it }, content, Modifier.weight(1f))
-                if (destination != 3) GlassIconButton(Icons.Outlined.Search,
-                    when (destination) { 1 -> "搜索新闻"; 2 -> "搜索收藏"; else -> "搜索文章" },
-                    { searching = true }, Modifier.size(54.dp), null)
+                FloatingNavigation(destination.coerceAtMost(4), { searching = false; destination = it }, content, Modifier.weight(1f))
+                GlassIconButton(Icons.Outlined.Search,
+                    when (destination) { 1 -> "搜索新闻"; 2 -> "筛选闪存"; 3 -> "筛选博问"; 5 -> "搜索收藏"; else -> "搜索文章" },
+                    { searching = true }, Modifier.size(54.dp), content)
             }
         }
-        if (searching && destination <= 2) PredictiveGlassLayer(onDismiss = { searching = false }) { back ->
-            SiteSearchScreen(destination == 1, model, onLogin, back, saved = destination == 2, onAuthor = onAuthor)
+        if (searching && destination !in 2..3) PredictiveGlassLayer(onDismiss = { searching = false }) { back ->
+            SiteSearchScreen(destination == 1, model, onLogin, back, saved = destination == 5, onAuthor = onAuthor)
         }
         settingsPage?.let { page ->
             key(page) { PredictiveGlassLayer(onDismiss = { settingsPage = null }) { back ->
@@ -307,17 +319,17 @@ private fun SettingsList(account: AccountState, scroll: LazyListState,
                     Modifier.align(Alignment.End).size(50.dp), onClick = {
                         if (account.signedIn) open("账号") else onLogin()
                     })
-                Text("设置", Modifier.padding(top = 22.dp, start = 4.dp), fontSize = 38.sp, fontWeight = FontWeight.Bold)
             }
         }
         item { SectionLabel("账号") }
         item { SettingsGroup {
-            SettingRow(Icons.Outlined.PersonOutline, account.displayName ?: if (account.checking) "正在验证账号…" else "账号状态", null, {
+            SettingRow(Icons.Outlined.PersonOutline, account.displayName ?: if (account.checking) "正在验证账号…" else "登录博客园", null, {
                 if (account.signedIn) open("账号") else onLogin()
             })
         } }
         item { SectionLabel("应用") }
         item { SettingsGroup {
+            SettingRow(Icons.Outlined.Bookmarks, "我的收藏", null, { open("收藏") }); GroupDivider()
             SettingRow(Icons.Outlined.Palette, "外观", null, { open("外观") }); GroupDivider()
             SettingRow(Icons.AutoMirrored.Outlined.MenuBook, "阅读", null, { open("阅读") }); GroupDivider()
             SettingRow(Icons.Outlined.Insights, "阅读统计", null, { open("阅读统计") }); GroupDivider()
@@ -394,7 +406,7 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
                     GroupDivider()
                     SettingRow(Icons.Outlined.Refresh, "刷新账号", null, model::refreshAccount)
                     GroupDivider()
-                    SettingRow(Icons.Outlined.Logout, if (confirmLogout) "确认退出登录" else "退出登录", "退出后暂时无法重新登录，收藏保留", {
+                    SettingRow(Icons.Outlined.Logout, if (confirmLogout) "确认退出登录" else "退出登录", "退出账号和评论，保留本地收藏", {
                         if (confirmLogout) { model.logout(); onBack() } else confirmLogout = true
                     })
                 } }

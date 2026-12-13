@@ -6,6 +6,10 @@ import java.net.URI
 
 data class AuthorRef(val blog: String, val name: String, val avatar: String?) {
     val url: String get() = "https://www.cnblogs.com/$blog/"
+    fun publicPage(page: Int): String {
+        require(validBlog(blog) != null && page > 0)
+        return url.trimEnd('/') + if (page == 1) "" else "?page=$page"
+    }
     companion object {
         private val reserved = setOf("p", "u", "users", "news", "aggsite", "pick", "articles", "tags", "tag", "archive", "sitehome", "ajax", "cate", "signin", "default.aspx")
         fun validBlog(value: String?): String? = value?.takeIf {

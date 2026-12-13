@@ -4,6 +4,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CommentLoginTest {
+    @Test fun canonicalAuthorAndCommunityPages() {
+        val a = AuthorRef("leikooo", "leikooo", null)
+        assertEquals("https://www.cnblogs.com/leikooo", a.publicPage(1))
+        assertEquals("https://www.cnblogs.com/leikooo?page=2", a.publicPage(2))
+        val q = Community.parse(3, """<div class="one_entity"><div class="answercount"><span class="diggnum">2</span></div>
+            <h2 class="news_entry"><a href="/q/7">问题</a></h2></div><div id="pager"><a href="/list/unsolved?page=2">2</a></div>""",
+            Community.start(3, 0), 1)
+        assertEquals(2, q.articles.single().comments)
+        assertEquals("https://q.cnblogs.com/list/unsolved?page=2", q.next)
+    }
     @Test fun authorPageKeepsMultiplePostsOnSameDay() {
         val page = AuthorParser.parse("""
             <div class="day">

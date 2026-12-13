@@ -160,16 +160,16 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
         AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it }) {
             GlassPanel(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
-                .widthIn(max = 560.dp).fillMaxWidth(), null, RoundedCornerShape(40.dp)) {
+                .widthIn(max = 560.dp).fillMaxWidth(), backdrop, RoundedCornerShape(40.dp)) {
                 Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                    GlassIconButton(Icons.Outlined.ChatBubbleOutline, "查看和发表评论", { comments = true }, backdrop = null)
+                    GlassIconButton(Icons.Outlined.ChatBubbleOutline, "查看和发表评论", { comments = true }, backdrop = backdrop)
                     GlassIconButton(if (state.bookmarks.any { it.url == article.url }) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
-                        "收藏", { model.bookmark(article) }, backdrop = null)
+                        "收藏", { model.bookmark(article) }, backdrop = backdrop)
                     GlassIconButton(Icons.Outlined.IosShare, "分享", { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "${article.title}\n${article.url}")
-                    }, "分享文章")) }, backdrop = null)
-                    GlassIconButton(Icons.Outlined.FormatListBulleted, "文章目录", { toc = true }, backdrop = null)
+                    }, "分享文章")) }, backdrop = backdrop)
+                    GlassIconButton(Icons.Outlined.FormatListBulleted, "文章目录", { toc = true }, backdrop = backdrop)
                 }
             }
         }

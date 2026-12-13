@@ -85,7 +85,7 @@ class AuthorRepository(private val account: GardenAccountSession) : AuthorDataSo
             }
         }
         val result = withContext(Dispatchers.IO) {
-            val url = if (page == 1) author.url else author.url.trimEnd('/') + "?page=$page"
+            val url = author.publicPage(page)
             val (status, html) = PublicHttp.get(url, "www.cnblogs.com")
             check(status == 200) { "作者主页 HTTP $status" }
             val parsed = AuthorParser.parse(html, author, page)

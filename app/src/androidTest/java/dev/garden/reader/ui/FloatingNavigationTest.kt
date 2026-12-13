@@ -72,7 +72,7 @@ class FloatingNavigationTest {
         }
         compose.runOnIdle { assertTrue(selectedKeys.isEmpty()) }
         compose.onNodeWithContentDescription("首页").assertIsSelected()
-        compose.onNodeWithContentDescription("收藏").performClick().assertIsSelected()
+        compose.onNodeWithContentDescription("闪存").performClick().assertIsSelected()
         compose.runOnIdle { assertEquals(listOf(2), selectedKeys) }
     }
 }

@@ -94,7 +94,7 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
         if (menu) {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Row {
-                    if (site) TextButton({ accountScope.launch { account.logout() }; menu = false }) { Text("退出后暂不能重新登录，确认退出") }
+                    if (site) TextButton({ accountScope.launch { account.logout() }; menu = false }) { Text("退出账号和评论") }
                     else TextButton(onLogin) { Text("账号状态") }
                 }
             }
@@ -115,7 +115,7 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
                 GlassButton("加载更多评论", model::more, Modifier.fillMaxWidth(), enabled = !busy)
             }
         }
-        GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), null) {
+        GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), backdrop) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 state.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 state.error?.let {
@@ -126,7 +126,7 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
                     target == null -> Unit
                     state.oauthRead -> Text("临时授权仅读取评论")
                     state.webLoginRequired || (!site && !identity.loggedIn) ->
-                        Text("需要有效登录，暂不开放新登录。")
+                        GlassButton("登录博客园", onLogin, Modifier.fillMaxWidth())
                     site && !state.siteWrite -> if (!busy && state.error == null) Text("站点未提供可用的评论表单，当前仅可阅读。")
                     else -> {
                         Text(if (site) "使用站点账号公开发表" else "使用应用账号公开发表",

@@ -63,7 +63,7 @@ object CommentSession {
 
     private fun request(url: String, epoch: Long, referer: String, body: JSONObject? = null, csrf: String? = null): String {
         val endpoint = URL(url)
-        require(endpoint.protocol == "https" && (endpoint.host in setOf("www.cnblogs.com", "news.cnblogs.com") || url == PROFILE) &&
+        require(endpoint.protocol == "https" && (endpoint.host in setOf("www.cnblogs.com", "news.cnblogs.com", "ing.cnblogs.com") || url == PROFILE) &&
             endpoint.port == -1 && endpoint.userInfo == null)
         val cookies = CookieManager.getInstance()
         val cookie = cookies.getCookie(url)
@@ -80,7 +80,7 @@ object CommentSession {
             if (url == PROFILE) {
                 conn.setRequestProperty("Accept", "application/json")
                 conn.setRequestProperty("Origin", "https://www.cnblogs.com")
-            } else conn.setRequestProperty("X-Requested-With", "XMLHttpRequest")
+            } else if (endpoint.host != "ing.cnblogs.com") conn.setRequestProperty("X-Requested-With", "XMLHttpRequest")
             if (body != null) {
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Origin", "https://www.cnblogs.com")
@@ -111,6 +111,11 @@ object CommentSession {
                 out.toString("UTF-8")
             }
         } finally { conn.disconnect() }
+    }
+
+    internal fun statuses(url: String): String {
+        require(URI(url).host == "ing.cnblogs.com")
+        return request(url, revision.value, "https://ing.cnblogs.com/")
     }
 
     suspend fun read(target: CommentTarget, page: Int): CommentPage {
