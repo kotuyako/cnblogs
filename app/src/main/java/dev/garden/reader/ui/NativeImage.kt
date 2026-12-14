@@ -4,6 +4,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -135,8 +141,11 @@ fun NativeImage(url: String, description: String?, modifier: Modifier = Modifier
     }
     val bitmap = loaded?.getOrNull()
     if (bitmap != null) {
+        var preview by remember(url) { mutableStateOf(false) }
+        if (preview) ImagePreview(bitmap, description) { preview = false }
         Image(bitmap.asImageBitmap(), description,
-            modifier.then(if (crop) Modifier else Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height)),
+            modifier.then(if (crop) Modifier else Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height)
+                .clickable(onClickLabel = "查看大图") { preview = true }),
             contentScale = if (crop) ContentScale.Crop else ContentScale.FillWidth)
     } else Box(modifier.then(if (crop) Modifier else Modifier.fillMaxWidth().height(150.dp))
         .background(MaterialTheme.colorScheme.surfaceContainerLow).clickable { retry++ }, contentAlignment = Alignment.Center) {
@@ -144,6 +153,42 @@ fun NativeImage(url: String, description: String?, modifier: Modifier = Modifier
         else Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.BrokenImage, null, Modifier.size(20.dp))
             Text(" 图片暂不可用 · 轻点重试", style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun ImagePreview(bitmap: Bitmap, description: String?, close: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = close,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        var scale by remember { mutableFloatStateOf(1f) }
+        var offset by remember { mutableStateOf(Offset.Zero) }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            Image(bitmap.asImageBitmap(), description, Modifier.fillMaxSize()
+                .pointerInput(bitmap) {
+                    detectTapGestures(onTap = { close() }, onDoubleTap = { point ->
+                        scale = if (scale > 1f) 1f else 2.5f
+                        val delta = (Offset(size.width / 2f, size.height / 2f) - point) * (scale - 1f)
+                        val fit = minOf(size.width.toFloat() / bitmap.width, size.height.toFloat() / bitmap.height)
+                        val x = ((bitmap.width * fit * scale - size.width) / 2).coerceAtLeast(0f)
+                        val y = ((bitmap.height * fit * scale - size.height) / 2).coerceAtLeast(0f)
+                        offset = Offset(delta.x.coerceIn(-x,x), delta.y.coerceIn(-y,y))
+                    })
+                }
+                .pointerInput(bitmap) {
+                    detectTransformGestures { center, pan, zoom, _ ->
+                        val next = (scale * zoom).coerceIn(1f, 8f)
+                        val focus = center - Offset(size.width / 2f, size.height / 2f)
+                        val moved = focus + (offset - focus) * (next / scale) + pan
+                        val fit = minOf(size.width.toFloat() / bitmap.width, size.height.toFloat() / bitmap.height)
+                        val x = ((bitmap.width * fit * next - size.width) / 2).coerceAtLeast(0f)
+                        val y = ((bitmap.height * fit * next - size.height) / 2).coerceAtLeast(0f)
+                        offset = Offset(moved.x.coerceIn(-x,x), moved.y.coerceIn(-y,y))
+                        scale = next
+                    }
+                }.graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y },
+                contentScale = ContentScale.Fit)
+            TextButton(close, Modifier.statusBarsPadding().align(Alignment.TopEnd)) { Text("关闭", color = Color.White) }
         }
     }
 }

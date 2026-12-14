@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,7 +68,7 @@ internal fun ArticleCommentsPreview(article: Article, account: GardenAccountSess
 
 @Composable
 internal fun CommentsSheet(article: Article, account: GardenAccountSession, backdrop: GlassBackdrop,
-    onLogin: () -> Unit, close: () -> Unit, onAuthor: (AuthorRef) -> Unit = {}) {
+    onLogin: () -> Unit, close: () -> Unit, onAuthor: (AuthorRef) -> Unit = {}, write: Boolean = false) {
     val model = commentsModel(article, account)
     val state by model.state.collectAsStateWithLifecycle()
     val identity by account.state.collectAsStateWithLifecycle()
@@ -134,7 +135,9 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
                         Text(if (site) "使用站点账号公开发表" else "使用应用账号公开发表",
                             style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(state.draft, model::draft, Modifier.weight(1f), maxLines = 4,
+                            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                            androidx.compose.runtime.LaunchedEffect(write) { if (write) focus.requestFocus() }
+                            OutlinedTextField(state.draft, model::draft, Modifier.weight(1f).focusRequester(focus), maxLines = 4,
                                 shape = MaterialTheme.shapes.large, enabled = !state.posting,
                                 placeholder = { Text("写下你的评论…") })
                             TextButton({ model.post(identity.loggedIn) },

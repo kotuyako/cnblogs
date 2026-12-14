@@ -334,6 +334,7 @@ private fun SettingsList(account: AccountState, scroll: LazyListState,
             SettingRow(Icons.Outlined.Bookmarks, "我的收藏", null, { open("收藏") }); GroupDivider()
             SettingRow(Icons.Outlined.Palette, "外观", null, { open("外观") }); GroupDivider()
             SettingRow(Icons.AutoMirrored.Outlined.MenuBook, "阅读", null, { open("阅读") }); GroupDivider()
+            SettingRow(Icons.Outlined.AutoAwesome, "AI 总结", null, { open("AI 总结") }); GroupDivider()
             SettingRow(Icons.Outlined.Insights, "阅读统计", null, { open("阅读统计") }); GroupDivider()
             SettingRow(Icons.Outlined.SystemUpdate, "检查更新", null, { open("检查更新") }); GroupDivider()
             SettingRow(Icons.Outlined.Info, "关于", null, { open("关于") })
@@ -377,6 +378,7 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = if (page == "账号") 0.dp else top + 110.dp, bottom = bottom + 40.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp)) {
             if (page != "账号") item { Text(page, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 14.dp), fontSize = 36.sp, fontWeight = FontWeight.Bold) }
+            if (page == "AI 总结") item { SummarySettings() }
             if (page == "阅读统计") item { ReadingStatistics(ambient) }
             if (page == "外观") {
                 item { SectionLabel("外观") }

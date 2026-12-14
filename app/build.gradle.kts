@@ -10,8 +10,8 @@ android {
         applicationId = "dev.garden.reader"
         minSdk = 31
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.7.7"
+        versionCode = 16
+        versionName = "1.7.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }

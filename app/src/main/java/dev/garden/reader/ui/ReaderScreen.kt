@@ -62,12 +62,14 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val density = LocalDensity.current
-    val chapterOffset = with(density) { -(WindowInsets.statusBars.getTop(this) + 78.dp.roundToPx()) }
+    val chapterOffset = with(density) { -(WindowInsets.statusBars.getTop(this) + 12.dp.roundToPx()) }
+    var writing by remember { mutableStateOf(false) }
+    val accent = Color(0xFFD32B2B)
     var toc by remember { mutableStateOf(false) }
     var comments by remember { mutableStateOf(false) }
     var chrome by remember { mutableStateOf(true) }
-    var summary by remember(article.url) { mutableStateOf(false) }
-    if (summary) SummaryDialog(state.body.orEmpty()) { summary = false }
+    val summary = remember(article.url, state.body) { ArticleSummary() }
+    val summaryScope = key(article.url, state.body) { rememberCoroutineScope() }
     var parseError by remember(state.body) { mutableStateOf(false) }
     val blocks by produceState<List<NativeBlock>>(emptyList(), state.body) {
         value = try {
@@ -99,21 +101,23 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
             .background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(bottom = 118.dp + bottomInset)) {
             item(key = "title") {
-                Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 78.dp, bottom = 28.dp)) {
+                Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 24.dp, bottom = 18.dp)) {
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        Box(Modifier.width(4.dp).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
-                        Text(article.title, Modifier.padding(start = 18.dp, end = 22.dp),
-                            fontSize = 27.sp, lineHeight = 39.sp, fontWeight = FontWeight.Bold)
+                        Box(Modifier.width(5.dp).fillMaxHeight().padding(vertical = 4.dp).background(accent))
+                        Text(article.title, Modifier.padding(start = 12.dp, end = 17.dp),
+                            fontSize = 24.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
                     }
-                    Row(Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NativeAvatar(article.avatar, article.author, Modifier.size(42.dp)) { onAuthor(article) }
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(article.author, Modifier.clickable { onAuthor(article) }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text(article.published.take(25), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                    Row(Modifier.padding(start = 17.dp, end = 17.dp, top = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(article.published.take(19), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        NativeAvatar(article.avatar, article.author, Modifier.size(26.dp)) { onAuthor(article) }
+                        Text(article.author, Modifier.weight(1f).clickable { onAuthor(article) }, fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    ArticleStatistics(article, Modifier.padding(start = 22.dp, top = 16.dp), { comments = true })
+                    if (blocks.isNotEmpty()) {
+                        Spacer(Modifier.height(18.dp))
+                        SummaryCard(summary) { summary.toggle(summaryScope, context, state.body.orEmpty()) }
+                    }
                 }
             }
             if (state.bodyLoading) item(key = "loading") {
@@ -148,7 +152,7 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                     }
                     ArticleTableRow(table, horizontal, state.fontSize, openLink)
                 } else NativeArticleBlock(block, state.fontSize,
-                    Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp), openLink)
+                    Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 13.dp), openLink)
             }
             if (!state.bodyLoading && state.bodyError == null && blocks.isNotEmpty()) item(key = "end") {
                 Text("— 全文完 · 内容版权归原作者所有 —", Modifier.fillMaxWidth().padding(24.dp),
@@ -159,26 +163,35 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                 ArticleCommentsPreview(article, model.account, { comments = true }, onLogin)
             }
         }
-        EdgeVeil(backdrop, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topInset + 112.dp))
-        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 18.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回文章列表", onBack, backdrop = backdrop)
-            if (blocks.isNotEmpty()) GlassIconButton(Icons.Outlined.AutoAwesome, "AI 总结", { summary = true }, backdrop = backdrop)
-        }
+        EdgeVeil(backdrop, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topInset + 10.dp))
         GestureBarVeil(backdrop, Modifier.align(Alignment.BottomCenter))
         AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it }) {
-            GlassPanel(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
+            GlassPanel(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
                 .widthIn(max = 560.dp).fillMaxWidth(), backdrop, RoundedCornerShape(40.dp)) {
-                Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp),
+                Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                    GlassIconButton(Icons.Outlined.ChatBubbleOutline, "查看和发表评论", { comments = true }, backdrop = backdrop)
-                    GlassIconButton(if (state.bookmarks.any { it.url == article.url }) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
-                        "收藏", { model.bookmark(article) }, backdrop = backdrop)
-                    GlassIconButton(Icons.Outlined.IosShare, "分享", { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回文章列表") }
+                    OutlinedButton({ writing = true; comments = true }, Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 2.dp)) {
+                        Text("写评论", color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                    }
+                    Box {
+                        IconButton({ comments = true }) { Icon(Icons.Outlined.ChatBubbleOutline, "查看评论") }
+                        article.comments?.takeIf { it > 0 }?.let {
+                            Text(if (it > 99) "99+" else it.toString(), Modifier.align(Alignment.TopEnd),
+                                fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accent)
+                        }
+                    }
+                    val saved = state.bookmarks.any { it.url == article.url }
+                    IconButton({ model.bookmark(article) }) {
+                        Icon(if (saved) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                            if (saved) "取消收藏" else "收藏", tint = if (saved) accent else MaterialTheme.colorScheme.onSurface)
+                    }
+                    IconButton({ context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "${article.title}\n${article.url}")
-                    }, "分享文章")) }, backdrop = backdrop)
-                    GlassIconButton(Icons.Outlined.FormatListBulleted, "文章目录", { toc = true }, backdrop = backdrop)
+                    }, "分享文章")) }) { Icon(Icons.Outlined.IosShare, "分享") }
+                    IconButton({ toc = true }) { Icon(Icons.Outlined.MoreHoriz, "文章目录") }
                 }
             }
         }
@@ -206,8 +219,8 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
             }
             }
         }
-        if (comments) PredictiveGlassLayer(onDismiss = { comments = false }) { back ->
-            CommentsSheet(article, model.account, backdrop, onLogin, back, onCommentAuthor)
+        if (comments) PredictiveGlassLayer(onDismiss = { comments = false; writing = false }) { back ->
+            CommentsSheet(article, model.account, backdrop, onLogin, back, onCommentAuthor, writing)
         }
     }
 }
@@ -275,7 +288,7 @@ internal fun NativeArticleBlock(block: NativeBlock, fontSize: Float, modifier: M
     val decoration = when {
         code -> Modifier.clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerLow)
             .horizontalScroll(rememberScrollState()).padding(14.dp)
-        block.kind == "quote" -> Modifier.background(colors.surfaceContainerLow).padding(16.dp)
+        block.kind == "quote" -> Modifier.background(colors.onSurface.copy(alpha = .13f), RoundedCornerShape(5.dp)).padding(16.dp)
         else -> Modifier
     }
     SelectionContainer(modifier) {
@@ -283,7 +296,7 @@ internal fun NativeArticleBlock(block: NativeBlock, fontSize: Float, modifier: M
             code -> (fontSize - 3).sp
             block.kind == "heading" -> (fontSize + (5 - block.level).coerceAtLeast(0)).sp
             else -> fontSize.sp
-        }, lineHeight = (fontSize * 1.95f).sp,
+        }, lineHeight = (fontSize * 1.85f).sp,
             fontFamily = if (code) FontFamily.Monospace else FontFamily.Default,
             fontWeight = if (block.kind == "heading") FontWeight.Bold else FontWeight.Normal,
             color = colors.onSurface, letterSpacing = if (code) 0.sp else 0.3.sp)
