@@ -48,6 +48,7 @@ object CommentSession {
 
     private const val PROFILE = "https://account.cnblogs.com/user/userinfo"
 
+    data class SiteIdentity(val name: String, val avatar: String?, val blog: String?, val joined: String?, val seniority: String?)
     suspend fun currentUser(epoch: Long) = withContext(Dispatchers.IO) {
         val raw = request(PROFILE, epoch, "https://www.cnblogs.com/")
         val user = runCatching { JSONObject(raw) }.getOrNull() ?: error("未获得博客园账号信息")
@@ -55,10 +56,13 @@ object CommentSession {
         val home = field("homeLink")?.let { runCatching { URI(it) }.getOrNull() }
         val slug = home?.takeIf { it.host == "home.cnblogs.com" && it.userInfo == null }
             ?.path?.let { Regex("^/u/([a-zA-Z0-9_-]+)/?$").matchEntire(it)?.groupValues?.get(1) }
-        val blog = AuthorRef.validBlog(field("blogApp"))
+        val blog = AuthorRef.validBlog(field("blogApp") ?: field("BlogApp"))
+            ?: AuthorRef.fromUrl(field("blogUrl") ?: field("blogLink"), "", null)?.blog
+            ?: AuthorRef.validBlog(slug)
         val name = field("displayName") ?: blog ?: slug ?: error("站点未返回可识别的账号")
         val avatar = field("iconName")?.let { dev.garden.reader.data.WebContentParser.imageUrl(it, PROFILE) }
-        Triple(name.take(100), avatar, blog)
+        SiteIdentity(name.take(100), avatar, blog, field("joinTime") ?: field("registerTime") ?: field("dateAdded"),
+            field("seniority") ?: field("Seniority"))
     }
 
     private fun request(url: String, epoch: Long, referer: String, body: JSONObject? = null, csrf: String? = null): String {

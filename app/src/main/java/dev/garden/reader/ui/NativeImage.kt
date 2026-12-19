@@ -1,6 +1,13 @@
 package dev.garden.reader.ui
 
 import android.graphics.Bitmap
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.pager.*
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlinx.coroutines.launch
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
@@ -132,7 +139,7 @@ fun NativeAvatar(url: String?, name: String, modifier: Modifier = Modifier, onCl
 }
 
 @Composable
-fun NativeImage(url: String, description: String?, modifier: Modifier = Modifier, crop: Boolean = false) {
+fun NativeImage(url: String, description: String?, modifier: Modifier = Modifier, crop: Boolean = false, gallery: List<String> = listOf(url), start: Int = 0) {
     var retry by remember(url) { mutableIntStateOf(0) }
     val loaded by produceState<Result<Bitmap>?>(null, url, retry) {
         value = try { Result.success(ImageStore.load(url)) }
@@ -142,11 +149,11 @@ fun NativeImage(url: String, description: String?, modifier: Modifier = Modifier
     val bitmap = loaded?.getOrNull()
     if (bitmap != null) {
         var preview by remember(url) { mutableStateOf(false) }
-        if (preview) ImagePreview(bitmap, description) { preview = false }
+        if (preview) ImagePreview(gallery, start) { preview = false }
         Image(bitmap.asImageBitmap(), description,
-            modifier.then(if (crop) Modifier else Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height)
+            modifier.then(if (crop) Modifier else Modifier.fillMaxWidth().aspectRatio((bitmap.width.toFloat() / bitmap.height).coerceAtLeast(.15f))
                 .clickable(onClickLabel = "查看大图") { preview = true }),
-            contentScale = if (crop) ContentScale.Crop else ContentScale.FillWidth)
+            contentScale = if (crop) ContentScale.Crop else ContentScale.Fit)
     } else Box(modifier.then(if (crop) Modifier else Modifier.fillMaxWidth().height(150.dp))
         .background(MaterialTheme.colorScheme.surfaceContainerLow).clickable { retry++ }, contentAlignment = Alignment.Center) {
         if (loaded == null) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
@@ -158,37 +165,70 @@ fun NativeImage(url: String, description: String?, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun ImagePreview(bitmap: Bitmap, description: String?, close: () -> Unit) {
+private fun ImagePreview(images: List<String>, start: Int, close: () -> Unit) {
+    if (images.isEmpty()) return
     androidx.compose.ui.window.Dialog(onDismissRequest = close,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        var scale by remember { mutableFloatStateOf(1f) }
-        var offset by remember { mutableStateOf(Offset.Zero) }
+        val pager = rememberPagerState(start.coerceIn(images.indices)) { images.size }
+        val strip = rememberLazyListState()
+        val scope = rememberCoroutineScope()
+        var zoom by remember(pager.currentPage) { mutableFloatStateOf(1f) }
+        var dy by remember { mutableFloatStateOf(0f) }
+        val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 84.dp.toPx() }
+        LaunchedEffect(pager.currentPage) { strip.animateScrollToItem((pager.currentPage - 2).coerceAtLeast(0)) }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            Image(bitmap.asImageBitmap(), description, Modifier.fillMaxSize()
-                .pointerInput(bitmap) {
-                    detectTapGestures(onTap = { close() }, onDoubleTap = { point ->
-                        scale = if (scale > 1f) 1f else 2.5f
-                        val delta = (Offset(size.width / 2f, size.height / 2f) - point) * (scale - 1f)
-                        val fit = minOf(size.width.toFloat() / bitmap.width, size.height.toFloat() / bitmap.height)
-                        val x = ((bitmap.width * fit * scale - size.width) / 2).coerceAtLeast(0f)
-                        val y = ((bitmap.height * fit * scale - size.height) / 2).coerceAtLeast(0f)
-                        offset = Offset(delta.x.coerceIn(-x,x), delta.y.coerceIn(-y,y))
-                    })
+            HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer { translationY = dy }
+                .draggable(rememberDraggableState { dy += it }, Orientation.Vertical, enabled = zoom == 1f,
+                    onDragStopped = { if (kotlin.math.abs(dy) >= threshold) close() else dy = 0f }),
+                userScrollEnabled = zoom == 1f) { i ->
+                val url = images[i]
+                var retry by remember { mutableIntStateOf(0) }
+                val result by produceState<Result<Bitmap>?>(null,url,retry) {
+                    value = runCatching { ImageStore.load(url) }
                 }
-                .pointerInput(bitmap) {
-                    detectTransformGestures { center, pan, zoom, _ ->
-                        val next = (scale * zoom).coerceIn(1f, 8f)
-                        val focus = center - Offset(size.width / 2f, size.height / 2f)
-                        val moved = focus + (offset - focus) * (next / scale) + pan
-                        val fit = minOf(size.width.toFloat() / bitmap.width, size.height.toFloat() / bitmap.height)
-                        val x = ((bitmap.width * fit * next - size.width) / 2).coerceAtLeast(0f)
-                        val y = ((bitmap.height * fit * next - size.height) / 2).coerceAtLeast(0f)
-                        offset = Offset(moved.x.coerceIn(-x,x), moved.y.coerceIn(-y,y))
-                        scale = next
+                val photo = result?.getOrNull()
+                if (photo == null) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        if (result == null) CircularProgressIndicator()
+                        else TextButton({retry++}) { Text("重新加载") }
                     }
-                }.graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y },
-                contentScale = ContentScale.Fit)
+                } else {
+                    var offset by remember(pager.currentPage) { mutableStateOf(Offset.Zero) }
+                    var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+                    fun transform(next: Float, delta: Offset) {
+                        val fit = minOf(size.width.toFloat()/photo.width,size.height.toFloat()/photo.height)
+                        val x = ((photo.width*fit*next-size.width)/2).coerceAtLeast(0f)
+                        val y = ((photo.height*fit*next-size.height)/2).coerceAtLeast(0f)
+                        offset = Offset(delta.x.coerceIn(-x,x),delta.y.coerceIn(-y,y))
+                        zoom = next
+                    }
+                    val gestures = rememberTransformableState { factor, pan, _ ->
+                        transform((zoom * factor).coerceIn(1f,8f),offset * factor + pan)
+                    }
+                    Image(photo.asImageBitmap(),"图片 ${i+1}",Modifier.fillMaxSize()
+                        .onSizeChanged { size = it }
+                        .pointerInput(photo) {
+                            detectTapGestures(onTap = { close() }, onDoubleTap = { point ->
+                                val next = if (zoom > 1f) 1f else 2.5f
+                                transform(next,(Offset(size.width/2f,size.height/2f)-point)*(next-1))
+                            })
+                        }.transformable(gestures, canPan = { zoom > 1f })
+                        .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = offset.x; translationY = offset.y })
+                }
+            }
             TextButton(close, Modifier.statusBarsPadding().align(Alignment.TopEnd)) { Text("关闭", color = Color.White) }
+            Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                LazyRow(state = strip, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    itemsIndexed(images) { index, url ->
+                        val shape = RoundedCornerShape(8.dp)
+                        NativeImage(url, "第 ${index+1} 张", Modifier.size(44.dp,56.dp).clip(shape)
+                            .border(2.dp, if (index == pager.currentPage) Color.White else Color.Transparent, shape)
+                            .clickable { scope.launch { pager.animateScrollToPage(index) } }, crop = true)
+                    }
+                }
+                Text("${pager.currentPage+1} / ${images.size}", Modifier.background(Color.Black.copy(alpha=.55f)).padding(6.dp),color=Color.White)
+            }
         }
     }
 }

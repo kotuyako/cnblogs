@@ -32,63 +32,37 @@ class SiteSearch(private val account: GardenAccountSession) {
         require(page in 1..10_000) { "无效搜索页码" }
         // The public global search currently requires an interactive CAPTCHA. Do not bypass it,
         // and do not represent its HTTP-200 challenge page as an empty result list.
-        if (category == "News" && !recentNews && !account.state.value.loggedIn && page > 1)
-            throw IOException("全站搜索授权已失效，请重新搜索以查询近期公开新闻。")
-        if (category == "News" && (recentNews || !account.state.value.loggedIn))
-            return this.recentNews(query, page)
-        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-        val raw = try { account.apiRequest("/ZzkDocuments/$category?keyWords=$encoded&pageIndex=$page") }
-        catch (error: ApiRequestFailure) {
-            if (category != "News" || error.status !in setOf(401, 403)) throw error
-            // Start a distinct public-list cursor, never mix API page 2 with public-list batch 2.
-            if (page != 1) throw IOException("全站搜索授权已失效，请重新搜索以查询近期公开新闻。")
-            return this.recentNews(query, 1)
-        }
-        val result = SiteSearchParser.api(raw, category)
-        return SiteSearchPage(result, result.isNotEmpty())
-    }
-
-    private suspend fun recentNews(query: String, page: Int): SiteSearchPage = withContext(Dispatchers.IO) {
-        val first = (page - 1) * NEWS_BATCH_SIZE + 1
-        val pages = mutableListOf<Pair<String, String>>()
-        for (number in first until first + NEWS_BATCH_SIZE) {
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            val url = if (number == 1) "https://news.cnblogs.com/" else "https://news.cnblogs.com/n/page/$number/"
-            val html = downloadNews(url)
-            pages += url to html
-            if (SiteSearchParser.newsPage(html, url).next == null) break
-        }
-        SiteSearchParser.recentNews(pages, query, first)
-    }
-
-    private fun downloadNews(url: String): String {
-        var target = URI(url)
-        repeat(4) {
-            require(target.scheme == "https" && target.host == "news.cnblogs.com" && target.userInfo == null && target.port == -1)
-            val connection = target.toURL().openConnection() as HttpURLConnection
+        if (!recentNews && account.state.value.loggedIn) {
             try {
-                connection.connectTimeout = 12_000; connection.readTimeout = 15_000
-                connection.instanceFollowRedirects = false
-                connection.setRequestProperty("User-Agent", "GardenReader/1.6 (Android; unofficial native website reader)")
-                connection.setRequestProperty("Accept", "text/html")
-                val status = connection.responseCode
-                if (status in setOf(301, 302, 303, 307, 308)) {
-                    target = target.resolve(connection.getHeaderField("Location") ?: throw IOException("新闻列表重定向为空"))
-                } else {
-                    if (status != 200) throw IOException("公开新闻列表读取失败（HTTP $status），请重试。")
-                    return connection.inputStream.use { input ->
-                        val bytes = ByteArray(8192); val output = java.io.ByteArrayOutputStream()
-                        while (true) {
-                            val count = input.read(bytes); if (count < 0) break
-                            check(output.size() + count <= 4 * 1024 * 1024) { "新闻列表响应过大" }
-                            output.write(bytes, 0, count)
-                        }
-                        output.toString("UTF-8")
-                    }
+                val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+                val raw = account.apiRequest("/ZzkDocuments/$category?keyWords=$encoded&pageIndex=$page")
+                val hits = SiteSearchParser.api(raw, category)
+                if (hits.isNotEmpty() || page > 1) return SiteSearchPage(hits, hits.isNotEmpty())
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { if (page > 1) throw e }
+        } else if (!recentNews && page > 1) throw IOException("授权变化，请重新搜索")
+        return withContext(Dispatchers.IO) {
+            val first = (page - 1) * NEWS_BATCH_SIZE + 1
+            val hits = mutableListOf<Article>()
+            var end = first
+            var more = true
+            for (n in first until first + NEWS_BATCH_SIZE) {
+                coroutineContext.ensureActive()
+                val url = SiteSearchParser.publicUrl(category,n)
+                val (status, html) = PublicHttp.get(url, URI(url).host)
+                check(status == 200) { "公开列表请求失败 HTTP $status" }
+                val rows = WebContentParser.parse(html,url).articles
+                check(rows.isNotEmpty()) { "列表无法解析，请稍后重试" }
+                hits += rows.filter { "${it.title} ${it.summary} ${it.author}".contains(query.trim(),true) }
+                end = n
+                more = Jsoup.parse(html,url).select(".pager a, #pager a, .pagination a").any {
+                    it.text().trim() in setOf((n+1).toString(),"Next >",">","下一页")
                 }
-            } finally { connection.disconnect() }
+                if (!more) break
+            }
+            SiteSearchPage(hits.distinctBy { it.url },more,
+                "公开列表第 $first～$end 页 · 匹配标题、摘要和作者，非全站搜索",true)
         }
-        throw IOException("新闻列表重定向次数过多")
     }
 
     companion object { const val NEWS_BATCH_SIZE = 3 }
@@ -96,6 +70,12 @@ class SiteSearch(private val account: GardenAccountSession) {
 
 /** Pure parsers: an error/challenge is never a legitimate zero-result response. */
 object SiteSearchParser {
+    fun publicUrl(category: String, n: Int): String = when (category) {
+        "Blog" -> "https://www.cnblogs.com/" + if (n == 1) "" else "sitehome/p/$n"
+        "News" -> "https://news.cnblogs.com/" + if (n == 1) "" else "n/page/$n/"
+        "Kb" -> "https://kb.cnblogs.com/" + if (n == 1) "" else "$n/"
+        else -> error("未知分类")
+    }
     fun api(raw: String, category: String): List<Article> {
         require(category in setOf("Blog", "News", "Kb"))
         // The official API documents an empty HTTP-200 body for no results.

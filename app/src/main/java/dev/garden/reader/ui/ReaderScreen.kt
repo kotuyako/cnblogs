@@ -24,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TransformOrigin
@@ -77,6 +78,10 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) { parseError = true; emptyList() }
     }
+    val pictures = remember(blocks) { blocks.mapIndexedNotNull { index,b ->
+        b.source?.takeIf { b.kind == "image" }?.let { index to it }
+    }.toMap() }
+    val gallery = remember(pictures) { pictures.values.toList() }
     val tables = remember(blocks) {
         var group = 0
         blocks.map { block ->
@@ -103,8 +108,7 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
             item(key = "title") {
                 Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 24.dp, bottom = 18.dp)) {
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        Box(Modifier.width(5.dp).fillMaxHeight().padding(vertical = 4.dp).background(accent))
-                        Text(article.title, Modifier.padding(start = 12.dp, end = 17.dp),
+                        Text(article.title, Modifier.padding(start = 17.dp, end = 17.dp),
                             fontSize = 24.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
                     }
                     Row(Modifier.padding(start = 17.dp, end = 17.dp, top = 20.dp),
@@ -151,6 +155,9 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                         tableScrolls.getOrPut(tables[index]) { androidx.compose.foundation.ScrollState(0) }
                     }
                     ArticleTableRow(table, horizontal, state.fontSize, openLink)
+                } else if (index in pictures) {
+                    NativeImage(pictures.getValue(index), block.caption, Modifier.fillMaxWidth().padding(16.dp),
+                        gallery = gallery, start = pictures.keys.indexOf(index))
                 } else NativeArticleBlock(block, state.fontSize,
                     Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 13.dp), openLink)
             }
@@ -229,17 +236,18 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
 private fun ArticleTableRow(row: dev.garden.reader.data.NativeTableRow, scroll: androidx.compose.foundation.ScrollState,
     fontSize: Float, onLink: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(topStart = if (row.first) 18.dp else 0.dp, topEnd = if (row.first) 18.dp else 0.dp,
-        bottomStart = if (row.last) 18.dp else 0.dp, bottomEnd = if (row.last) 18.dp else 0.dp)
+    val shape = RoundedCornerShape(topStart = if (row.first) 23.dp else 0.dp, topEnd = if (row.first) 23.dp else 0.dp,
+        bottomStart = if (row.last) 23.dp else 0.dp, bottomEnd = if (row.last) 23.dp else 0.dp)
     val grid = colors.outline.copy(alpha = .33f)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
         .padding(top = if (row.first) 12.dp else 0.dp, bottom = if (row.last) 12.dp else 0.dp)
-        .clip(shape).background(Brush.horizontalGradient(listOf(colors.surfaceContainerLow, colors.surfaceContainer)))) {
-        val width = maxOf(maxWidth, (row.widths.size * 85).dp)
+        .clip(shape).background(colors.surfaceContainerLow)) {
+        val width = maxOf(maxWidth, (row.widths.size.coerceAtMost(48) * 112).dp)
         Row(Modifier.horizontalScroll(scroll).width(width).height(IntrinsicSize.Min)) {
             var index = 0
             row.cells.forEach { cell ->
-                val weight = row.widths.subList(index, index + cell.columns).sum()
+                val firstCell = index == 0
+                val weight = row.widths.drop(index).take(cell.columns).sum().coerceAtLeast(1f)
                 index += cell.columns
                 val styled = buildAnnotatedString {
                     cell.spans.forEach { span ->
@@ -247,15 +255,19 @@ private fun ArticleTableRow(row: dev.garden.reader.data.NativeTableRow, scroll: 
                             fontFamily = if (span.code) FontFamily.Monospace else null,
                             fontWeight = if (span.bold || cell.header) FontWeight.SemiBold else null,
                             fontStyle = if (span.italic) FontStyle.Italic else null)
-                        if (span.link != null) withLink(LinkAnnotation.Clickable(span.link, TextLinkStyles(style = style),
+                        if (!span.link.isNullOrBlank() && span.text.isNotEmpty()) withLink(LinkAnnotation.Clickable(span.link, TextLinkStyles(style = style),
                             { onLink(span.link) })) { append(span.text) }
                         else withStyle(style) { append(span.text) }
                     }
                 }
                 Box(Modifier.weight(weight).fillMaxHeight().heightIn(min = 48.dp)
                     .then(if (cell.header) Modifier.background(colors.surfaceContainerHighest) else Modifier)
-                    .border(.5.dp, grid).padding(horizontal = 11.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(styled, fontSize = (fontSize - 2).coerceAtLeast(13f).sp, lineHeight = (fontSize * 1.5f).sp)
+                    .drawBehind {
+                        val stroke = .5.dp.toPx()
+                        if (!firstCell) drawLine(grid, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset(0f,size.height),stroke)
+                        if (!row.last) drawLine(grid, androidx.compose.ui.geometry.Offset(0f,size.height-stroke), androidx.compose.ui.geometry.Offset(size.width,size.height-stroke),stroke)
+                    }.padding(horizontal = 14.dp, vertical = 14.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(styled, fontSize = fontSize.coerceAtLeast(16f).sp, lineHeight = (fontSize * 1.5f).sp)
                 }
             }
             if (index < row.widths.size) Spacer(Modifier.weight(row.widths.drop(index).sum()).fillMaxHeight().border(.5.dp, grid))
@@ -279,7 +291,7 @@ internal fun NativeArticleBlock(block: NativeBlock, fontSize: Float, modifier: M
                 fontFamily = if (span.code) FontFamily.Monospace else null,
                 color = if (span.link != null) colors.primary else Color.Unspecified,
                 background = if (span.code) colors.surfaceContainer else Color.Unspecified)
-            if (span.link != null && onLink != null) {
+            if (!span.link.isNullOrBlank() && span.text.isNotEmpty() && onLink != null) {
                 withLink(LinkAnnotation.Clickable(span.link, TextLinkStyles(style = style), { onLink(span.link) })) { append(span.text) }
             } else withStyle(style) { append(span.text) }
         }
@@ -295,7 +307,7 @@ internal fun NativeArticleBlock(block: NativeBlock, fontSize: Float, modifier: M
         Text(text, decoration, fontSize = when {
             code -> (fontSize - 3).sp
             block.kind == "heading" -> (fontSize + (5 - block.level).coerceAtLeast(0)).sp
-            else -> fontSize.sp
+            else -> (fontSize + 1).sp
         }, lineHeight = (fontSize * 1.85f).sp,
             fontFamily = if (code) FontFamily.Monospace else FontFamily.Default,
             fontWeight = if (block.kind == "heading") FontWeight.Bold else FontWeight.Normal,

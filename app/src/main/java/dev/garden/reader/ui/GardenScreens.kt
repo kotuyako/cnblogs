@@ -118,7 +118,7 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
         Box(Modifier.fillMaxSize().nestedScroll(scrollChrome).recordGlassBackdrop(content).background(MaterialTheme.colorScheme.background)) {
             if (destination == 4) {
                 SettingsList(account, settingsScroll, topInset + 20.dp, bottomInset + 116.dp,
-                    onLogin, { if (it == "收藏") destination = 5 else settingsPage = it })
+                    onLogin, { settingsPage = it })
             } else if (destination in 1..3) {
                 CommunityScreen(destination, model, account, activeScroll, topInset, bottomInset, onLogin,
                     searching && destination != 1, { searching = false })
@@ -142,15 +142,6 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp).fillMaxWidth())
             }
         }
-        if (destination == 5) {
-            BackHandler(enabled = !searching) { destination = 4 }
-            GlassPanel(Modifier.statusBarsPadding().padding(10.dp), content, CircleShape) {
-            Row(Modifier.padding(end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回我的", { destination = 4 }, backdrop = content)
-                Text("我的收藏", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleLarge)
-            }
-            }
-        }
         AnimatedVisibility(!keyboard && navigationVisible, Modifier.align(Alignment.BottomCenter),
             enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it }) {
             Row(Modifier.navigationBarsPadding()
@@ -163,12 +154,28 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
                     { searching = true }, Modifier.size(54.dp), content)
             }
         }
-        if (searching && destination !in 2..3) PredictiveGlassLayer(onDismiss = { searching = false }) { back ->
+        if (searching && settingsPage == null && destination !in 2..3) PredictiveGlassLayer(onDismiss = { searching = false }) { back ->
             SiteSearchScreen(destination == 1, model, onLogin, back, saved = destination == 5, onAuthor = onAuthor)
         }
         settingsPage?.let { page ->
             key(page) { PredictiveGlassLayer(onDismiss = { settingsPage = null }) { back ->
-                SettingsDetail(page, state, model, account, onLogin, back)
+                if (page == "收藏") {
+                    val savedLayer = rememberGlassBackdrop()
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                        Box(Modifier.fillMaxSize().recordGlassBackdrop(savedLayer)) {
+                            FeedList(state,model,2,category,"",savedScroll,topInset+78.dp,bottomInset+92.dp,onAuthor)
+                        }
+                        Row(Modifier.statusBarsPadding().padding(14.dp),verticalAlignment = Alignment.CenterVertically) {
+                            GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack,"返回我的",back,backdrop=savedLayer)
+                            Text("我的收藏",Modifier.padding(start=14.dp),style=MaterialTheme.typography.titleLarge)
+                        }
+                        GlassIconButton(Icons.Outlined.Search,"搜索收藏",{ searching=true },
+                            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(18.dp),savedLayer)
+                        if (searching) PredictiveGlassLayer(onDismiss={ searching=false }) { leave ->
+                            SiteSearchScreen(false,model,onLogin,leave,saved=true,onAuthor=onAuthor)
+                        }
+                    }
+                } else SettingsDetail(page, state, model, account, onLogin, back)
             } }
         }
     }
@@ -471,7 +478,7 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
                 } } }
             }
         }
-        EdgeVeil(content, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 112.dp))
+        EdgeVeil(content, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + if (page == "账号") 12.dp else 112.dp))
         GestureBarVeil(content, Modifier.align(Alignment.BottomCenter))
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

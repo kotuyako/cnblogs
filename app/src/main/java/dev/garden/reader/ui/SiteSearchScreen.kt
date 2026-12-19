@@ -81,7 +81,7 @@ internal fun SiteSearchScreen(news: Boolean, model: GardenViewModel, login: () -
                     articles = (if (next) articles + result.articles else result.articles).distinctBy { it.url }
                     page = index; more = result.hasMore; recentNews = result.recentNews; notice = result.notice
                     if (result.articles.isEmpty()) message = if (result.recentNews && result.hasMore)
-                        "本批近期新闻没有匹配项，可继续检索更早的新闻。" else if (articles.isEmpty()) "没有找到匹配结果" else "没有更多匹配结果"
+                        "本批没有匹配项，可以继续检索。" else if (articles.isEmpty()) "没有找到匹配结果" else "没有更多匹配结果"
                 }
             } catch (c: CancellationException) { throw c }
             catch (e: Exception) { if (ticket == generation) { message = e.message ?: "站内搜索失败"; failed = true } }
@@ -109,13 +109,6 @@ internal fun SiteSearchScreen(news: Boolean, model: GardenViewModel, login: () -
                         color = MaterialTheme.colorScheme.error)
                 }
             }
-            if (!saved && !accountState.loggedIn && tab != 1) item {
-                GlassPanel(Modifier.fillMaxWidth(), ambient) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("官方站内搜索需要 API 授权；本地收藏搜索不需要登录。")
-                    }
-                }
-            }
             notice?.let { item { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             message?.let { item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -135,7 +128,7 @@ internal fun SiteSearchScreen(news: Boolean, model: GardenViewModel, login: () -
                     { model.open(article) }, { model.bookmark(article) }, { onAuthor(article) })
             }
             if (loading) item { CircularProgressIndicator(Modifier.size(24.dp)) }
-            if (!saved && more) item { GlassButton(if (recentNews) "继续检索更早新闻" else "下一页", { search(true) }, backdrop = ambient, enabled = !loading) }
+            if (!saved && more) item { GlassButton(if (recentNews) "继续检索更早内容" else "下一页", { search(true) }, backdrop = ambient, enabled = !loading) }
         }
         EdgeVeil(backdrop, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 165.dp))
         GestureBarVeil(backdrop, Modifier.align(Alignment.BottomCenter))

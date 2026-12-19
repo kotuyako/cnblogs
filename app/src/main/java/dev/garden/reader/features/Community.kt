@@ -36,11 +36,16 @@ object Community {
     }
 
     fun parse(section: Int, html: String, url: String, page: Int): WebsitePage {
-        val doc = Jsoup.parse(html, url)
+        val content = if (section == 2 && html.trimStart().startsWith("{")) {
+            val json = org.json.JSONObject(html)
+            listOf("html","Html","data","Data","result").mapNotNull { json.opt(it) as? String }
+                .firstOrNull { it.contains("<") } ?: error("闪存响应未包含列表，请重新验证账号")
+        } else html
+        val doc = Jsoup.parse(content, url)
         val host = URI(url).host
         val rows = when (section) {
             1 -> doc.select(".news_block")
-            2 -> doc.select("[id^=body_], [id^=ing_body_], [id^=feed_body_], .ing_body, .feed_body")
+            2 -> doc.select("[id^=body_], [id^=ing_body_], [id^=feed_body_], .ing_body, .feed_body, .ing_content, .feed_content, .comment_body, [id^=comment_body_]")
             else -> doc.select(".one_entity")
         }
         val items = rows.mapNotNull { row ->
@@ -48,7 +53,7 @@ object Community {
                 val card = row.closest(".feed_item, .ing_item, .feed, li, [id^=feed_item_], [id^=ing_item_]") ?: row.parent() ?: return@mapNotNull null
                 val link = card.selectFirst("a[href*=/status/]")?.absUrl("href")
                 val body = row.text().trim().ifBlank { return@mapNotNull null }
-                return@mapNotNull Article(link ?: url + "#" + row.id().ifBlank { body.hashCode().toString() },
+                return@mapNotNull Article(link?.takeIf { it.isNotBlank() } ?: url + "#" + row.id().ifBlank { body.hashCode().toString() },
                     body, card.selectFirst(".ing_author, .feed_author, a[href*=/u/]")?.text().orEmpty(), body,
                     card.selectFirst(".ing_time, .feed_time, a[href*=/status/]")?.text().orEmpty(),
                     avatar = card.selectFirst("img.avatar, .feed_avatar img, .ing_avatar img, a[href*=/u/] img")?.absUrl("src"))
@@ -67,7 +72,7 @@ object Community {
                 views = count(".view"), comments = count(if (news) ".entry_footer a[href*=comment]" else ".answercount .diggnum"),
                 likes = if (news) count(".diggnum") else null)
         }.distinctBy { it.url }
-        check(items.isNotEmpty() || doc.text().contains("暂无") || doc.text().contains("没有找到")) { "站点未返回可识别的列表（${html.length} 字符），请刷新或验证登录" }
+        check(items.isNotEmpty() || (section == 3 && url.contains("/list/myquestion") && doc.select(".one_entity").isEmpty() && doc.title().contains("博问")) || doc.text().contains("还没有") || doc.text().contains("暂无") || doc.text().contains("没有找到")) { "站点未返回可识别的列表（${html.length} 字符），请刷新或验证登录" }
         val next = doc.select("#pager a, .pager a, a[rel=next]").firstOrNull {
             it.text().trim() in setOf((page+1).toString(), "下一页", ">")
         }?.absUrl("href")?.takeIf { it.startsWith("https://$host/") && it != url }

@@ -1,5 +1,6 @@
 package dev.garden.reader.ui
 
+import androidx.compose.material.icons.outlined.Inbox
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -63,7 +64,18 @@ internal fun CommunityScreen(section: Int, model: GardenViewModel, account: Acco
                 if (!signed) item { GlassButton(if (section == 2) "登录博客园查看闪存" else "登录查看我的问题", login, Modifier.fillMaxWidth()) }
                 if (busy && page == 1) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 val shown = rows.filter { query.isBlank() || (it.title + it.summary + it.author).contains(query.trim(), true) }
-                if (signed && !busy && error == null && shown.isEmpty()) item { Text(if (query.isBlank()) "暂无内容" else "已加载内容中没有匹配项") }
+                if (signed && !busy && error == null && shown.isEmpty()) item {
+                    Column(Modifier.fillParentMaxSize(.95f), verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(androidx.compose.material.icons.Icons.Outlined.Inbox, null,
+                            Modifier.size(76.dp), tint = colors.primary.copy(alpha = .55f))
+                        Text(when {
+                            query.isNotBlank() -> "已加载内容中没有匹配项"
+                            section == 3 && tab == 4 -> "还没有提出问题"
+                            else -> "暂无内容"
+                        }, Modifier.padding(16.dp))
+                    }
+                }
                 items(shown, key = { it.url }) { row ->
                     GlassPanel(Modifier.fillMaxWidth(), onClick = { if (section == 1) model.open(row) else detail = row }) {
                         Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -55,11 +55,11 @@ class GardenAccountSession(context: Context) {
                 val epoch = CommentSession.revision.value
                 mutable.value = AccountState(checking = true, revision = sessionRevision)
                 try {
-                    val (name, avatar, blog) = CommentSession.currentUser(epoch)
+                    val (name, avatar, blog, joined, seniority) = CommentSession.currentUser(epoch)
                     if (CommentSession.revision.value == epoch) mutable.value = AccountState(
                         siteVerified = true, displayName = name, avatar = avatar, revision = ++sessionRevision,
-                        message = "已复用评论登录")
-                    if (blog != null) {
+                        joined = joined, seniority = seniority, message = "已复用评论登录")
+                    if (blog != null && seniority == null) {
                         val age = withContext(Dispatchers.IO) {
                             runCatching {
                                 val (code, html) = dev.garden.reader.features.PublicHttp.get(

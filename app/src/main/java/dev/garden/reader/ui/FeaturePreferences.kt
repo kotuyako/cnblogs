@@ -26,7 +26,14 @@ internal fun ProfileInformation(account: AccountState) {
         Text("基本信息", fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("园龄", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(account.seniority ?: "官方接口暂未提供", fontSize = 13.sp)
+            val age = remember(account.joined) {
+                runCatching {
+                    val start = java.time.LocalDate.parse(account.joined.orEmpty().take(10))
+                    val elapsed = java.time.Period.between(start, java.time.LocalDate.now())
+                    if (elapsed.isNegative) null else "${elapsed.years}年${elapsed.months}个月${elapsed.days}天"
+                }.getOrNull()
+            }
+            Text(account.seniority ?: age ?: "未获取到入园日期", fontSize = 13.sp)
         }
     }
 }
