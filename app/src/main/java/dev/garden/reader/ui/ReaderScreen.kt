@@ -108,7 +108,7 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
             item(key = "title") {
                 Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 24.dp, bottom = 18.dp)) {
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        Text(article.title, Modifier.padding(start = 17.dp, end = 17.dp),
+                        Text(article.title, Modifier.padding(start = 17.dp, end = 17.dp).authorTitle(article.url,true),
                             fontSize = 24.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
                     }
                     Row(Modifier.padding(start = 17.dp, end = 17.dp, top = 20.dp),

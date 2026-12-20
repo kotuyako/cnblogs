@@ -110,6 +110,10 @@ fun GardenApp(model: GardenViewModel = viewModel(), notificationArticle: Article
             }
             visits.forEachIndexed { index, visit -> key(visit.id) {
                 val top = index == visits.lastIndex
+                val detailState = if (top) state else visit.frozenDetail
+                val detailUrl = if (visit.detail) detailState?.selected?.url else null
+                androidx.compose.animation.SharedTransitionLayout {
+                CompositionLocalProvider(LocalAuthorTransition provides AuthorTransition(this, detailUrl)) {
                 PredictiveGlassLayer(onDismiss = {
                     if (top) {
                         model.restoreReader(visit.origin)
@@ -121,7 +125,6 @@ fun GardenApp(model: GardenViewModel = viewModel(), notificationArticle: Article
                         visits = visits.map { entry -> if (entry.id == visit.id) entry.copy(detail = true, frozenDetail = null) else entry }
                     }, back, { showLogin = true })
                 }
-                val detailState = if (top) state else visit.frozenDetail
                 if (visit.detail && detailState?.selected != null) key(detailState.selected!!.url) {
                     PredictiveGlassLayer(onDismiss = {
                         if (top) {
@@ -133,6 +136,7 @@ fun GardenApp(model: GardenViewModel = viewModel(), notificationArticle: Article
                             top && !showLogin && launched, openAuthorRef)
                     }
                 }
+                } }
             } }
             if (showLogin) {
                 PredictiveGlassLayer(onDismiss = { showLogin = false }) { back ->

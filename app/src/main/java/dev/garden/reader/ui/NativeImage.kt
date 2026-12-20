@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URI
 
-private suspend fun portrait(url: String): Bitmap {
+internal suspend fun portrait(url: String): Bitmap {
     val full = url.replaceFirst("https://pic.cnblogs.com/face/", "https://pic.cnblogs.com/avatar/")
     return try { ImageStore.load(full) }
     catch (e: kotlinx.coroutines.CancellationException) { throw e }
