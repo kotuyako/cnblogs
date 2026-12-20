@@ -1,19 +1,28 @@
 package dev.garden.reader.ui
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusRequester
+
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,7 +77,7 @@ internal fun ArticleCommentsPreview(article: Article, account: GardenAccountSess
 
 @Composable
 internal fun CommentsSheet(article: Article, account: GardenAccountSession, backdrop: GlassBackdrop,
-    onLogin: () -> Unit, close: () -> Unit, onAuthor: (AuthorRef) -> Unit = {}, write: Boolean = false) {
+    onLogin: () -> Unit, close: () -> Unit, onAuthor: (AuthorRef) -> Unit = {}, active: Boolean = true) {
     val model = commentsModel(article, account)
     val state by model.state.collectAsStateWithLifecycle()
     val identity by account.state.collectAsStateWithLifecycle()
@@ -79,19 +88,100 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
     val busy = state.loading || state.posting
     val site = CommentSession.enabled
     val colors = MaterialTheme.colorScheme
-    BackHandler(enabled = state.posting) {}
-    Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        GlassPanel(Modifier.fillMaxWidth().padding(10.dp), backdrop, androidx.compose.foundation.shape.CircleShape) {
+    val list = rememberLazyListState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val keyboard = androidx.compose.ui.platform.LocalFocusManager.current
+    val posting by rememberUpdatedState(state.posting)
+    val expanded = remember { Animatable(0f) }
+    var drag by remember { mutableStateOf<Float?>(null) }
+    var closing by remember { mutableStateOf(false) }
+    var settle by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun move(targetHeight: Float) {
+        if (closing || (posting && targetHeight == 0f)) return
+        val from = drag ?: expanded.value
+        closing = targetHeight == 0f
+        if (targetHeight < 1f) keyboard.clearFocus()
+        settle?.cancel()
+        settle = accountScope.launch {
+            expanded.snapTo(from)
+            drag = null
+            expanded.animateTo(targetHeight, spring(.9f,450f))
+            if (targetHeight == 0f) close()
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+        LaunchedEffect(Unit) { move(if(maxHeight<520.dp) 1f else .5f) }
+        val compact = maxHeight < 350.dp
+        val height = constraints.maxHeight.coerceAtLeast(1).toFloat()
+        val velocityLimit = with(density) { 620.dp.toPx() }
+        val currentHeight by rememberUpdatedState(height)
+        val connection = remember(velocityLimit) {
+            object : NestedScrollConnection {
+                fun shift(delta: Float): Float {
+                    if (closing || posting || delta == 0f || !canDragSheet(delta,list.canScrollBackward)) return 0f
+                    val before = drag ?: expanded.value
+                    val after = (before-delta/currentHeight).coerceIn(.04f,1f)
+                    if (before == after) return 0f
+                    settle?.cancel()
+                    drag = after
+                    return (before-after)*currentHeight
+                }
+                fun finish(velocity: Float) {
+                    val fraction = drag ?: return
+                    move(commentStop(fraction,velocity/velocityLimit))
+                }
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+                    if (source == NestedScrollSource.UserInput && available.y < 0) Offset(0f,shift(available.y)) else Offset.Zero
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                    if (source == NestedScrollSource.UserInput && available.y > 0) Offset(0f,shift(available.y)) else Offset.Zero
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (drag == null) return Velocity.Zero
+                    val pass = drag == 1f && available.y < 0
+                    finish(available.y)
+                    return if (pass) Velocity.Zero else Velocity(0f,available.y)
+                }
+            }
+        }
+        androidx.activity.compose.PredictiveBackHandler(enabled = active) { events ->
+            val before = drag ?: expanded.value
+            try {
+                events.collect { if (!posting && !closing) {
+                    settle?.cancel()
+                    drag = before*(1f-it.progress)
+                } }
+                if (!posting) move(0f)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                if (!closing && drag != null) move(before)
+                throw e
+            }
+        }
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha=.22f))
+            .clickable(null,null,onClickLabel="关闭评论") { move(0f) })
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart=28.dp,topEnd=28.dp)
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .layout { measurable, constraints ->
+                val h = (height*(drag ?: expanded.value)).toInt().coerceIn(0,constraints.maxHeight)
+                val placeable = measurable.measure(constraints.copy(minHeight=h,maxHeight=h))
+                layout(placeable.width,h) { placeable.place(0,0) }
+            }.clip(shape).background(colors.background)
+            .pointerInput(Unit) { awaitPointerEventScope { while(true) awaitPointerEvent() } }
+            .navigationBarsPadding()) {
+        Column(Modifier.fillMaxWidth().draggable(rememberDraggableState { connection.shift(it) },
+            Orientation.Vertical,onDragStopped={connection.finish(it)})) {
+        Box(Modifier.align(Alignment.CenterHorizontally).padding(top=8.dp).size(42.dp,5.dp)
+            .background(colors.outlineVariant,androidx.compose.foundation.shape.CircleShape))
+        GlassPanel(Modifier.fillMaxWidth().padding(if(compact) 2.dp else 10.dp), backdrop, androidx.compose.foundation.shape.CircleShape) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回正文", { if (!state.posting) close() }, backdrop = backdrop)
+            GlassIconButton(Icons.Outlined.Close, "关闭评论", { move(0f) }, backdrop = backdrop)
             Column(Modifier.weight(1f)) {
                 Text("评论", style = MaterialTheme.typography.titleLarge)
-                Text(article.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                if (!compact) Text(article.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
             IconButton(model::refresh, enabled = !busy) { Icon(Icons.Outlined.Refresh, "刷新评论") }
             TextButton({ menu = !menu }, enabled = !busy) { Text(if (menu) "收起" else "账号") }
+        }
         }
         }
         if (menu) {
@@ -103,7 +193,7 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
             }
         }
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp),
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().nestedScroll(connection), state=list, contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (state.page > 0) item {
                 Text("已加载 ${state.items.size} 条", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
@@ -132,12 +222,12 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
                         GlassButton("登录博客园", onLogin, Modifier.fillMaxWidth())
                     site && !state.siteWrite -> if (!busy && state.error == null) Text("站点未提供可用的评论表单，当前仅可阅读。")
                     else -> {
-                        Text(if (site) "使用站点账号公开发表" else "使用应用账号公开发表",
+                        if (!compact) Text(if (site) "使用站点账号公开发表" else "使用应用账号公开发表",
                             style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-                            androidx.compose.runtime.LaunchedEffect(write) { if (write) focus.requestFocus() }
-                            OutlinedTextField(state.draft, model::draft, Modifier.weight(1f).focusRequester(focus), maxLines = 4,
+                            OutlinedTextField(state.draft, model::draft, Modifier.weight(1f).onFocusChanged {
+                                if (it.isFocused) move(1f)
+                            }, maxLines = if(compact) 1 else 4,
                                 shape = MaterialTheme.shapes.large, enabled = !state.posting,
                                 placeholder = { Text("写下你的评论…") })
                             TextButton({ model.post(identity.loggedIn) },
@@ -149,7 +239,20 @@ internal fun CommentsSheet(article: Article, account: GardenAccountSession, back
                 }
             }
         }
+        }
     }
+}
+
+internal fun canDragSheet(delta: Float, canScrollBack: Boolean) = delta < 0f || !canScrollBack
+
+internal fun commentStop(fraction: Float, velocity: Float) = when {
+    velocity < -1f -> 1f
+    velocity < 0f && fraction < .30f -> .5f
+    velocity > 1f && fraction < .5f -> 0f
+    velocity > 1f -> .5f
+    fraction < .30f -> 0f
+    fraction < .75f -> .5f
+    else -> 1f
 }
 
 @Composable

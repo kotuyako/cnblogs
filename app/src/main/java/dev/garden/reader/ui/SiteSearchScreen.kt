@@ -1,5 +1,10 @@
 package dev.garden.reader.ui
 
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -50,6 +55,9 @@ internal fun SiteSearchScreen(news: Boolean, model: GardenViewModel, login: () -
     var cachedBodies by remember { mutableStateOf(emptyMap<String, String>()) }
     var cacheLoading by remember { mutableStateOf(false) }
     var cacheError by remember { mutableStateOf(false) }
+    val resultScroll = rememberLazyListState()
+    val focus = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var job by remember { mutableStateOf<Job?>(null) }
     var generation by remember { mutableIntStateOf(0) }
@@ -64,7 +72,9 @@ internal fun SiteSearchScreen(news: Boolean, model: GardenViewModel, login: () -
         }
     }
     fun search(next: Boolean) {
+        focus.clearFocus()
         keyboard?.hide()
+        if (!next && (input.isNotBlank() || saved)) scope.launch { resultScroll.scrollToItem(0) }
         if (saved) { query = input.trim(); return }
         if ((!next && input.isBlank()) || next && loading) return
         job?.cancel(); generation++; val ticket = generation
@@ -92,12 +102,16 @@ internal fun SiteSearchScreen(news: Boolean, model: GardenViewModel, login: () -
         else if (titleOnly && query.isNotBlank()) BookmarkSearch.filter(articles, query, titleOnly = true) else articles
     val top = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
     val bottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val ime = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
+    val dock = focused && ime > bottom
+    val fraction = animateFloatAsState(if(dock) 1f else 0f, spring(.9f,450f))
+    val header = top + (if (dock) 8.dp else 80.dp)
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val destination = (maxHeight-ime-70.dp).coerceAtLeast(top+8.dp)
         LiquidBackdrop(Modifier.fillMaxSize().recordGlassBackdrop(ambient))
-        LazyColumn(Modifier.fillMaxSize().recordGlassBackdrop(backdrop).background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = top + 152.dp, bottom = bottom + 75.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (titleOnly) item { Text("仅显示标题包含关键词的结果", style = MaterialTheme.typography.bodySmall) }
+        LazyColumn(state=resultScroll, modifier=Modifier.fillMaxSize().recordGlassBackdrop(backdrop).background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = header + if(titleOnly) 118.dp else 66.dp, bottom = maxOf(bottom,ime) + 84.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (saved) item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("本机收藏 · ${shown.size} / ${state.bookmarks.size} 篇", style = MaterialTheme.typography.bodySmall)
@@ -120,24 +134,26 @@ internal fun SiteSearchScreen(news: Boolean, model: GardenViewModel, login: () -
                 Column(Modifier.fillMaxWidth().padding(top = 90.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     Icon(Icons.Outlined.Inventory2, null, Modifier.size(64.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(if (saved && state.bookmarks.isEmpty()) "还没有收藏，文章与新闻都可以收藏" else if (saved) "没有匹配的收藏" else "输入关键词开始搜索")
+                    Text(if (saved && state.bookmarks.isEmpty()) "还没有收藏，文章与新闻都可以收藏" else if (saved) "没有匹配的收藏" else if(query.isNotBlank()) "没有符合筛选条件的结果" else "输入关键词开始搜索")
                 }
             }
             items(shown, key = { it.url }) { article ->
-                ArticleGlassCard(article, state.bookmarks.any { it.url == article.url }, ambient,
-                    { model.open(article) }, { model.bookmark(article) }, { onAuthor(article) })
+                ArticleListRow(article, state.bookmarks.any { it.url == article.url },
+                    { focus.clearFocus(); model.open(article) }, { model.bookmark(article) }, { focus.clearFocus(); onAuthor(article) })
             }
             if (loading) item { CircularProgressIndicator(Modifier.size(24.dp)) }
             if (!saved && more) item { GlassButton(if (recentNews) "继续检索更早内容" else "下一页", { search(true) }, backdrop = ambient, enabled = !loading) }
         }
-        EdgeVeil(backdrop, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 165.dp))
+        EdgeVeil(backdrop, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(header+58.dp))
         GestureBarVeil(backdrop, Modifier.align(Alignment.BottomCenter))
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=14.dp).offset {
+            val initial = top+8.dp
+            IntOffset(0,(initial+(destination-initial)*fraction.value).roundToPx())
+        }) {
             GlassPanel(Modifier.fillMaxWidth(), backdrop, androidx.compose.foundation.shape.CircleShape) {
                 Row(Modifier.fillMaxWidth().padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回", back, backdrop = backdrop)
-                    BasicTextField(input, { input = it.take(100) }, Modifier.weight(1f).padding(horizontal = 10.dp),
+                    BasicTextField(input, { input = it.take(100) }, Modifier.weight(1f).onFocusChanged { focused=it.isFocused }.padding(horizontal = 6.dp),
                         singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -152,11 +168,16 @@ internal fun SiteSearchScreen(news: Boolean, model: GardenViewModel, login: () -
                     GlassIconButton(Icons.Outlined.Search, "执行搜索", { search(false) }, backdrop = backdrop)
                 }
             }
+        }
+        if (!dock || destination > header + (if(titleOnly) 116.dp else 62.dp))
+        Column(Modifier.fillMaxWidth().padding(start=14.dp,end=14.dp,top=header)) {
             GlassSegments(if (saved) listOf("全部", "文章", "新闻") else listOf("博客", "新闻", "知识库"), tab, { index ->
                 job?.cancel(); generation++; loading = false; tab = index; articles = emptyList(); more = false; page = 0; message = null
                 notice = null; recentNews = false; failed = false
                 if (input.isNotBlank() && !saved) search(false)
             }, backdrop, Modifier.fillMaxWidth())
+            if (titleOnly) InputChip(selected=true,onClick={titleOnly=false},label={Text("仅搜索标题")},
+                trailingIcon={ Icon(Icons.Outlined.Close,"移除仅搜索标题",Modifier.size(16.dp)) })
         }
     }
 }

@@ -1,6 +1,7 @@
 package dev.garden.reader.ui
 
 import android.os.Build
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -113,11 +114,11 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
     LaunchedEffect(destination, category) {
         if (destination == 0) model.selectChannel(desiredChannel)
     }
-    LaunchedEffect(category) { homeScroll.scrollToItem(0) }
+    val categoryScope = rememberCoroutineScope()
     Box(modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().nestedScroll(scrollChrome).recordGlassBackdrop(content).background(MaterialTheme.colorScheme.background)) {
             if (destination == 4) {
-                SettingsList(account, settingsScroll, topInset + 20.dp, bottomInset + 116.dp,
+                SettingsList(state, account, settingsScroll, topInset + 20.dp, bottomInset + 116.dp,
                     onLogin, { settingsPage = it })
             } else if (destination in 1..3) {
                 CommunityScreen(destination, model, account, activeScroll, topInset, bottomInset, onLogin,
@@ -138,7 +139,10 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             if (destination == 0) {
                 GlassSegments(homeCategories.map { it.second }, homeCategories.indexOfFirst { it.first == category },
-                    { category = homeCategories[it].first }, content,
+                    { index ->
+                        val next = homeCategories[index].first
+                        if (category != next) { category = next; categoryScope.launch { homeScroll.scrollToItem(0) } }
+                    }, content,
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp).fillMaxWidth())
             }
         }
@@ -205,7 +209,7 @@ private fun FeedList(state: GardenState, model: GardenViewModel, destination: In
         }) {
         LazyColumn(state = scroll, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottom),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            verticalArrangement = Arrangement.spacedBy(0.dp)) {
             if (query.isNotBlank()) item { Text("“$query” · ${articles.size} 篇匹配", Modifier.padding(6.dp), fontSize = 13.sp) }
             if (!saved && matches && state.error != null) item {
                 GlassPanel(Modifier.fillMaxWidth()) {
@@ -229,7 +233,7 @@ private fun FeedList(state: GardenState, model: GardenViewModel, destination: In
                 }
             }
             items(articles, key = { it.url }) { article ->
-                ArticleGlassCard(article, article.url in savedUrls, null,
+                ArticleListRow(article, article.url in savedUrls,
                     { model.open(article) }, if (destination == 0) null else ({ model.bookmark(article) }), { onAuthor(article) })
             }
             if (!saved && state.hasMore && query.isBlank()) item {
@@ -242,30 +246,37 @@ private fun FeedList(state: GardenState, model: GardenViewModel, destination: In
 }
 
 @Composable
-internal fun ArticleGlassCard(article: Article, saved: Boolean, backdrop: GlassBackdrop?, open: () -> Unit,
+internal fun ArticleListRow(article: Article, saved: Boolean, open: () -> Unit,
     bookmark: (() -> Unit)?, author: (() -> Unit)? = null) {
-    GlassPanel(Modifier.fillMaxWidth(), backdrop, RoundedCornerShape(28.dp), onClick = open) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(article.title, fontSize = 20.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (article.published.isNotBlank()) Text("发布于 ${article.published}", fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (article.summary.isNotBlank()) Text(article.summary, Modifier.weight(1f), fontSize = 14.sp,
-                    lineHeight = 23.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                article.image?.let { NativeImage(it, null, Modifier.size(94.dp, 76.dp).clip(RoundedCornerShape(12.dp)), crop = true) }
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().clickable(onClick=open).padding(vertical=14.dp),
+        verticalArrangement=Arrangement.spacedBy(9.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                Text(article.title,fontSize=17.sp,lineHeight=24.sp,fontWeight=FontWeight.SemiBold,
+                    maxLines=3,overflow=TextOverflow.Ellipsis)
+                if(article.summary.isNotBlank()) Text(article.summary,fontSize=14.sp,lineHeight=21.sp,
+                    maxLines=2,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant)
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                NativeAvatar(article.avatar, article.author, Modifier.size(30.dp), onClick = author)
-                Text(article.author, Modifier.weight(1f).clickable(enabled = author != null) { author?.invoke() },
-                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                ArticleStatistics(article)
-                if (bookmark != null) GlassIconButton(if (saved) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
-                    if (saved) "取消收藏" else "收藏", bookmark, Modifier.size(38.dp), backdrop, saved)
+            article.image?.takeIf { it.isNotBlank() }?.let {
+                NativeImage(it,null,Modifier.size(78.dp).clip(RoundedCornerShape(10.dp)),crop=true)
+            }
+        }
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            NativeAvatar(article.avatar,article.author,Modifier.size(26.dp),onClick=author)
+            Column(Modifier.weight(1f).clickable(enabled=author!=null) { author?.invoke() }) {
+                Text(article.author,fontSize=12.sp,lineHeight=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                if(article.published.isNotBlank()) Text(article.published,fontSize=11.sp,lineHeight=15.sp,
+                    color=colors.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
+            ArticleStatistics(article)
+            if(bookmark!=null) IconButton(bookmark) {
+                Icon(if(saved) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
+                    if(saved) "取消收藏" else "收藏",Modifier.size(21.dp))
             }
         }
     }
+    HorizontalDivider(thickness=.5.dp,color=colors.onSurface.copy(alpha=.10f))
 }
 
 @Composable
@@ -317,30 +328,43 @@ private fun SearchGlass(query: String, setQuery: (String) -> Unit, close: () -> 
 }
 
 @Composable
-private fun SettingsList(account: AccountState, scroll: LazyListState,
+private fun SettingsList(state: GardenState, account: AccountState, scroll: LazyListState,
     top: androidx.compose.ui.unit.Dp, bottom: androidx.compose.ui.unit.Dp, onLogin: () -> Unit, open: (String) -> Unit) {
+    val theme = when(state.theme) {
+        "light" -> "浅色"
+        "dark" -> if(state.pureBlack) "纯黑" else "深色"
+        else -> if(state.pureBlack) "系统 · 夜间纯黑" else "跟随系统"
+    }
+    val collapsePx = with(LocalDensity.current) { 58.dp.toPx() }
+    val collapse = remember(scroll,collapsePx) { derivedStateOf {
+        if (scroll.firstVisibleItemIndex>0) 1f else (scroll.firstVisibleItemScrollOffset/collapsePx).coerceAtMost(1f)
+    } }
+    val accountClick = { if(account.signedIn) open("账号") else onLogin() }
     LazyColumn(state = scroll, modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = top, bottom = bottom),
-        verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
-            Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
-                NativeAvatar(account.avatar, account.displayName ?: "园",
-                    Modifier.align(Alignment.End).size(50.dp), onClick = {
-                        if (account.signedIn) open("账号") else onLogin()
-                    })
-            }
+            Text("我的", Modifier.padding(start=4.dp).graphicsLayer {
+                transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0f,.5f)
+                scaleX=1f-.34f*collapse.value
+                scaleY=scaleX
+                alpha=1f-collapse.value
+            },fontSize=34.sp,lineHeight=46.sp,fontWeight=FontWeight.SemiBold)
         }
-        item { SectionLabel("账号") }
         item { SettingsGroup {
-            SettingRow(Icons.Outlined.PersonOutline, account.displayName ?: if (account.checking) "正在验证账号…" else "登录博客园", null, {
-                if (account.signedIn) open("账号") else onLogin()
-            })
+            Row(Modifier.fillMaxWidth().clickable(onClick=accountClick).padding(18.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                NativeAvatar(account.avatar,account.displayName ?: "账号",Modifier.size(50.dp),onClick=accountClick)
+                Text(account.displayName ?: if(account.checking) "正在验证账号…" else "登录博客园",
+                    Modifier.weight(1f),fontSize=19.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.outline)
+            }
         } }
         item { SectionLabel("应用") }
         item { SettingsGroup {
             SettingRow(Icons.Outlined.Bookmarks, "我的收藏", null, { open("收藏") }); GroupDivider()
-            SettingRow(Icons.Outlined.Palette, "外观", null, { open("外观") }); GroupDivider()
-            SettingRow(Icons.AutoMirrored.Outlined.MenuBook, "阅读", null, { open("阅读") }); GroupDivider()
+            SettingRow(Icons.Outlined.Palette, "外观", null, { open("外观") }, trailing={ SettingValue(theme) }); GroupDivider()
+            SettingRow(Icons.AutoMirrored.Outlined.MenuBook, "阅读", null, { open("阅读") }, trailing={ SettingValue("${state.fontSize.toInt()} sp") }); GroupDivider()
             SettingRow(Icons.Outlined.AutoAwesome, "AI 总结", null, { open("AI 总结") }); GroupDivider()
             SettingRow(Icons.Outlined.Insights, "阅读统计", null, { open("阅读统计") }); GroupDivider()
             SettingRow(Icons.Outlined.SystemUpdate, "检查更新", null, { open("检查更新") }); GroupDivider()
@@ -502,6 +526,13 @@ private fun SettingsDetail(page: String, state: GardenState, model: GardenViewMo
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
         .background(MaterialTheme.colorScheme.surfaceContainer), content = content)
 }
+@Composable private fun SettingValue(value:String) {
+    Row(verticalAlignment=Alignment.CenterVertically) {
+        Text(value, fontSize=14.sp, color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Outlined.ChevronRight,null,Modifier.size(20.dp),MaterialTheme.colorScheme.outline)
+    }
+}
+
 @Composable private fun SettingRow(icon: ImageVector, title: String, subtitle: String?, click: () -> Unit,
     trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(horizontal = 20.dp, vertical = 19.dp),

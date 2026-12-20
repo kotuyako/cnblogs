@@ -1,7 +1,13 @@
 package dev.garden.reader.ui
 
 import android.content.Intent
-import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.*
+import androidx.compose.ui.geometry.Offset
+import dev.garden.reader.features.ScrollChrome
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -67,7 +73,6 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
     val context = LocalContext.current
     val density = LocalDensity.current
     val chapterOffset = with(density) { -(WindowInsets.statusBars.getTop(this) + 66.dp.roundToPx()) }
-    var writing by remember { mutableStateOf(false) }
     val accent = Color(0xFFD32B2B)
     val menu = remember(article.url) { LiquidMenu() }
     val toc = menu.origin != null
@@ -95,19 +100,29 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
     }
     val tableScrolls = remember(blocks) { mutableMapOf<Int, androidx.compose.foundation.ScrollState>() }
     TrackReading(article.url, visible && !state.bodyLoading && state.bodyError == null && blocks.isNotEmpty() && !toc && !comments)
-    LaunchedEffect(scroll) {
-        var previous = 0
-        snapshotFlow { scroll.firstVisibleItemIndex * 100000 + scroll.firstVisibleItemScrollOffset }.collect { current ->
-            if (current < previous - 12 || current < 80) chrome = true
-            else if (current > previous + 12) chrome = false
-            previous = current
+    val direction = remember(scroll,density) {
+        val detector = ScrollChrome(with(density) { 16.dp.toPx() })
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) detector.update(consumed.y)?.let { chrome = it }
+                if (!scroll.canScrollBackward) chrome = true
+                return Offset.Zero
+            }
         }
     }
     val bottomInset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val topInset = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         LiquidBackdrop(Modifier.fillMaxSize().recordGlassBackdrop(summaryBackdrop))
-        LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().recordGlassBackdrop(backdrop)
+        LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().nestedScroll(direction)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val up = waitForUpOrCancellation()
+                    if (up != null && up.uptimeMillis-down.uptimeMillis < viewConfiguration.longPressTimeoutMillis &&
+                        (up.position-down.position).getDistance() < viewConfiguration.touchSlop) chrome = true
+                }
+            }.recordGlassBackdrop(backdrop)
             .background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(bottom = 118.dp + bottomInset)) {
             item(key = "title") {
@@ -188,24 +203,19 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                 }
             }
         }
-        AnimatedVisibility(chrome || toc, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + slideOutVertically { it }) {
-            GlassPanel(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
-                .widthIn(max = 560.dp).fillMaxWidth(), backdrop, RoundedCornerShape(40.dp)) {
-                Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Spacer(Modifier.width(6.dp))
-                    OutlinedButton({ writing = true; comments = true }, Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 2.dp)) {
-                        Text("写评论", color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        val full = chrome || toc
+        Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal=16.dp,vertical=8.dp)) {
+            GlassPanel(Modifier.animateContentSize(spring(.9f,450f),alignment=Alignment.BottomCenter),
+                backdrop, androidx.compose.foundation.shape.CircleShape) {
+                Row(Modifier.height(if(full) 58.dp else 46.dp).padding(horizontal=6.dp),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    TextButton({ comments = true },Modifier.widthIn(max=134.dp)) {
+                        Icon(Icons.Outlined.ChatBubbleOutline,null,Modifier.size(19.dp))
+                        Text(article.comments?.let { "评论 $it" } ?: "评论",Modifier.padding(start=6.dp),maxLines=1,
+                            overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
-                    Box {
-                        IconButton({ comments = true }) { Icon(Icons.Outlined.ChatBubbleOutline, "查看评论") }
-                        article.comments?.takeIf { it > 0 }?.let {
-                            Text(if (it > 99) "99+" else it.toString(), Modifier.align(Alignment.TopEnd),
-                                fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accent)
-                        }
-                    }
+                    if (!full) IconButton({ chrome=true }) { Icon(Icons.Outlined.ExpandLess,"展开工具栏") }
+                    else {
                     val saved = state.bookmarks.any { it.url == article.url }
                     IconButton({ model.bookmark(article) }) {
                         Icon(if (saved) Icons.Outlined.Star else Icons.Outlined.StarBorder,
@@ -215,6 +225,7 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                         type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "${article.title}\n${article.url}")
                     }, "分享文章")) }) { Icon(Icons.Outlined.IosShare, "分享") }
                     with(menu) { Trigger(Origin.More,"更多") { Icon(Icons.Outlined.MoreHoriz, "更多") } }
+                    }
                 }
             }
         }
@@ -269,9 +280,8 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                 else -> Unit
             }
         }
-        if (comments) PredictiveGlassLayer(onDismiss = { comments = false; writing = false }) { back ->
-            CommentsSheet(article, model.account, backdrop, onLogin, back, onCommentAuthor, writing)
-        }
+        if (comments) CommentsSheet(article, model.account, backdrop, onLogin,
+            { comments=false }, onCommentAuthor, visible)
     }
 }
 
