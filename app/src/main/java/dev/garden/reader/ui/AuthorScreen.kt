@@ -51,7 +51,7 @@ internal fun authorPosts(source: List<Article>, query: String, order: PostOrder)
     }
 }
 
-private enum class Panel { Search, Actions, Sort }
+private enum class Panel { Search }
 
 internal data class AuthorTransition(val scope: SharedTransitionScope, val detailUrl: String?)
 internal val LocalAuthorTransition = staticCompositionLocalOf<AuthorTransition?> { null }
@@ -127,7 +127,7 @@ fun AuthorScreen(author: AuthorRef, account: GardenAccountSession, open: (Articl
     val context = LocalContext.current
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
         val screen = maxWidth
-        val menuLimit = (maxHeight-listTop-travel-56.dp).coerceAtLeast(112.dp)
+        val menu = remember { LiquidMenu() }
         PullToRefreshBox(state.refreshing, model::refresh, Modifier.fillMaxSize(), state=pull, indicator={}) {
             Box(Modifier.fillMaxSize().recordGlassBackdrop(backdrop).background(colors.background)) {
                 Box(Modifier.fillMaxWidth().height(listTop+310.dp).graphicsLayer {
@@ -223,12 +223,10 @@ fun AuthorScreen(author: AuthorRef, account: GardenAccountSession, open: (Articl
             GlassPanel(Modifier.height(44.dp),backdrop,CircleShape) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Text(order.label,Modifier.padding(start=14.dp),fontSize=13.sp)
-                    LensIcon(Icons.Outlined.Sort,"排序") { panel=Panel.Sort }
+                    menu.Trigger(Origin.Sort,"排序") { Icon(Icons.Outlined.Sort,"排序") }
                 }
             }
         }
-        val menu = panel == Panel.Actions || panel == Panel.Sort
-        if (menu) Box(Modifier.fillMaxSize().clickable(interactionSource=null,indication=null) { dismiss() })
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=10.dp),
             horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
             GlassPanel(Modifier.size(44.dp),backdrop,CircleShape) {
@@ -249,7 +247,7 @@ fun AuthorScreen(author: AuthorRef, account: GardenAccountSession, open: (Articl
                             panel=Panel.Search
                             scope.launch { scroll.animateScrollToItem(1) }
                         }
-                        LensIcon(Icons.Outlined.MoreHoriz,"更多") { panel=if(menu) null else Panel.Actions }
+                        menu.Trigger(Origin.Author,"更多") { Icon(Icons.Outlined.MoreHoriz,"更多") }
                     }
                 }
             }
@@ -257,20 +255,13 @@ fun AuthorScreen(author: AuthorRef, account: GardenAccountSession, open: (Articl
         if (state.refreshing || pull.distanceFraction>0f) Box(Modifier.align(Alignment.TopCenter).padding(top=listTop)) {
             FeedRefreshIndicator(state.refreshing,pull.distanceFraction)
         }
-        // Keep the menu contents and anchor stable during its exit spring.
-        var sortMenu by remember { mutableStateOf(panel == Panel.Sort) }
-        LaunchedEffect(panel) { if (menu) sortMenu = panel == Panel.Sort }
-        AnimatedVisibility(menu,Modifier.align(Alignment.TopEnd).padding(end=16.dp).offset {
-            IntOffset(0,(listTop+if(sortMenu) travel*(1f-collapse.value)+50.dp else 0.dp).roundToPx())
-        },enter=scaleIn(spring(.79f,440f),.38f,TransformOrigin(.92f,0f))+fadeIn(),
-            exit=scaleOut(targetScale=.55f,transformOrigin=TransformOrigin(.92f,0f))+fadeOut()) {
-            GlassPanel(Modifier.width(202.dp).heightIn(max=menuLimit),backdrop,RoundedCornerShape(26.dp)) {
+        menu.Host(backdrop) { screen ->
                 Column(Modifier.padding(8.dp).verticalScroll(rememberScrollState())) {
-                    if(sortMenu) {
+                    if(screen == Origin.Sort) {
                         Text("已加载文章排序",Modifier.padding(12.dp),style=MaterialTheme.typography.labelMedium)
                         PostOrder.entries.forEach { option ->
                             TextButton({
-                                order=option;dismiss()
+                                order=option;menu.close()
                                 scope.launch { scroll.animateScrollToItem(1) }
                             },Modifier.fillMaxWidth()) {
                                 Text(option.label,Modifier.weight(1f))
@@ -278,9 +269,9 @@ fun AuthorScreen(author: AuthorRef, account: GardenAccountSession, open: (Articl
                             }
                         }
                     } else {
-                        TextButton({dismiss(); model.refresh()},Modifier.fillMaxWidth()) { Text("刷新主页") }
+                        TextButton({menu.close(); model.refresh()},Modifier.fillMaxWidth()) { Text("刷新主页") }
                         TextButton({
-                            dismiss()
+                            menu.close()
                             context.startActivity(android.content.Intent.createChooser(
                                 android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                     type="text/plain";putExtra(android.content.Intent.EXTRA_TEXT,author.url)
@@ -288,7 +279,6 @@ fun AuthorScreen(author: AuthorRef, account: GardenAccountSession, open: (Articl
                         },Modifier.fillMaxWidth()) { Text("分享博客") }
                     }
                 }
-            }
         }
     }
 }

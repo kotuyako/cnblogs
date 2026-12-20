@@ -204,7 +204,7 @@ internal class ArticleSummary {
 }
 
 @Composable
-internal fun SummaryCard(state: ArticleSummary, toggle: () -> Unit) {
+internal fun SummaryCard(state: ArticleSummary, backdrop: GlassBackdrop, toggle: () -> Unit) {
     var typed by remember(state) { mutableStateOf("") }
     LaunchedEffect(state, state.expanded, state.busy) {
         while (state.expanded) {
@@ -218,20 +218,17 @@ internal fun SummaryCard(state: ArticleSummary, toggle: () -> Unit) {
             delay(24)
         }
     }
-    Surface(Modifier.padding(horizontal = 18.dp).fillMaxWidth().animateContentSize(),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = .09f), shape = MaterialTheme.shapes.large) {
-        Column(Modifier.padding(horizontal = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(when {
-                    state.busy -> "AI · 总结中…"
-                    !state.expanded -> "AI · 快速了解文章要点"
-                    state.error.isNotEmpty() -> "AI · 暂未完成"
-                    else -> "AI · 文章要点"
-                }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = { if (state.expanded) state.expanded = false else toggle() }) {
-                    Text(if (state.expanded) "收起" else if (state.busy || state.text.isNotEmpty()) "展开" else "AI总结")
-                }
-            }
+    Column(Modifier.fillMaxWidth().padding(horizontal=20.dp).animateContentSize()) {
+        io.github.neoruaa.glasmio.glass.GlassSurface(
+            modifier=Modifier.height(44.dp), backdrop=backdrop, sampleBackdrop=true,
+            shape=androidx.compose.foundation.shape.CircleShape,
+            navigationSurfaceColor=androidx.compose.ui.graphics.Color(0xffad86ff).copy(alpha=.21f),
+            onClick={ if(state.expanded) state.expanded=false else toggle() }
+        ) {
+            Text(if(state.expanded) "收起总结" else if(state.busy) "总结中…" else "✧  AI 总结",
+                Modifier.padding(horizontal=18.dp),style=MaterialTheme.typography.titleSmall)
+        }
+        Column {
             if (state.expanded) {
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (state.text.isNotEmpty()) SelectionContainer { Text(androidx.compose.ui.text.buildAnnotatedString {

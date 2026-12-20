@@ -30,7 +30,7 @@ class GardenRepository(context: Context, private val cookiesFor: (String) -> Str
         get() = preferences.getString("theme", "system") ?: "system"
         set(value) { preferences.edit().putString("theme", value).apply() }
     var fontSize: Float
-        get() = preferences.getFloat("font", 18f)
+        get() = preferences.getFloat("font", 17f)
         set(value) { preferences.edit().putFloat("font", value).apply() }
     var dynamicColor: Boolean
         get() = preferences.getBoolean("dynamic_color", true)

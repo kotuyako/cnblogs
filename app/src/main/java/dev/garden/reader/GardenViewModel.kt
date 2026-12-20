@@ -23,7 +23,7 @@ data class GardenState(
     val theme: String = "system",
     val dynamicColor: Boolean = true,
     val pureBlack: Boolean = false,
-    val fontSize: Float = 18f,
+    val fontSize: Float = 17f,
     val selected: Article? = null,
     val body: String? = null,
     val bodyLoading: Boolean = false,

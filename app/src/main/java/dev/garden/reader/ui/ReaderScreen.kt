@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
@@ -60,13 +62,15 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
     val account by model.account.state.collectAsStateWithLifecycle()
     val backdrop = rememberGlassBackdrop()
     val scroll = rememberLazyListState()
+    val summaryBackdrop = rememberGlassBackdrop()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val density = LocalDensity.current
-    val chapterOffset = with(density) { -(WindowInsets.statusBars.getTop(this) + 12.dp.roundToPx()) }
+    val chapterOffset = with(density) { -(WindowInsets.statusBars.getTop(this) + 66.dp.roundToPx()) }
     var writing by remember { mutableStateOf(false) }
     val accent = Color(0xFFD32B2B)
-    var toc by remember { mutableStateOf(false) }
+    val menu = remember(article.url) { LiquidMenu() }
+    val toc = menu.origin != null
     var comments by remember { mutableStateOf(false) }
     var chrome by remember { mutableStateOf(true) }
     val summary = remember(article.url, state.body) { ArticleSummary() }
@@ -102,25 +106,27 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
     val bottomInset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val topInset = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        LiquidBackdrop(Modifier.fillMaxSize().recordGlassBackdrop(summaryBackdrop))
         LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().recordGlassBackdrop(backdrop)
             .background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(bottom = 118.dp + bottomInset)) {
             item(key = "title") {
-                Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 24.dp, bottom = 18.dp)) {
+                Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 76.dp, bottom = 18.dp)) {
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        Text(article.title, Modifier.padding(start = 17.dp, end = 17.dp).authorTitle(article.url,true),
-                            fontSize = 24.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
+                        Text(article.title, Modifier.padding(start = 20.dp, end = 20.dp).authorTitle(article.url,true),
+                            fontSize = 24.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Row(Modifier.padding(start = 17.dp, end = 17.dp, top = 20.dp),
+                    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(article.published.take(19), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        NativeAvatar(article.avatar, article.author, Modifier.size(26.dp)) { onAuthor(article) }
-                        Text(article.author, Modifier.weight(1f).clickable { onAuthor(article) }, fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        NativeAvatar(article.avatar, article.author, Modifier.size(40.dp)) { onAuthor(article) }
+                        Column(Modifier.weight(1f).clickable { onAuthor(article) }) {
+                            Text(article.author,fontSize=15.sp,fontWeight=FontWeight.Medium)
+                            Text(article.published.take(19),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     if (blocks.isNotEmpty()) {
                         Spacer(Modifier.height(18.dp))
-                        SummaryCard(summary) { summary.toggle(summaryScope, context, state.body.orEmpty()) }
+                        SummaryCard(summary, summaryBackdrop) { summary.toggle(summaryScope, context, state.body.orEmpty()) }
                     }
                 }
             }
@@ -156,10 +162,10 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                     }
                     ArticleTableRow(table, horizontal, state.fontSize, openLink)
                 } else if (index in pictures) {
-                    NativeImage(pictures.getValue(index), block.caption, Modifier.fillMaxWidth().padding(16.dp),
+                    NativeImage(pictures.getValue(index), block.caption, Modifier.fillMaxWidth().padding(20.dp),
                         gallery = gallery, start = pictures.keys.indexOf(index))
                 } else NativeArticleBlock(block, state.fontSize,
-                    Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 13.dp), openLink)
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), openLink)
             }
             if (!state.bodyLoading && state.bodyError == null && blocks.isNotEmpty()) item(key = "end") {
                 Text("— 全文完 · 内容版权归原作者所有 —", Modifier.fillMaxWidth().padding(24.dp),
@@ -172,13 +178,23 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
         }
         EdgeVeil(backdrop, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topInset + 10.dp))
         GestureBarVeil(backdrop, Modifier.align(Alignment.BottomCenter))
-        AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it },
+        AnimatedVisibility(chrome || toc, Modifier.align(Alignment.TopCenter),
+            enter = slideInVertically { -it }, exit = slideOutVertically { -it }) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=8.dp),
+                horizontalArrangement=Arrangement.SpaceBetween) {
+                GlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack,"返回文章列表",onBack,backdrop=backdrop)
+                GlassPanel(Modifier.size(44.dp).graphicsLayer { alpha = if(menu.origin == Origin.Aa) 0f else 1f },backdrop,androidx.compose.foundation.shape.CircleShape) {
+                    with(menu) { Trigger(Origin.Aa,"阅读设置") { Text("Aa",fontSize=18.sp,fontWeight=FontWeight.Medium) } }
+                }
+            }
+        }
+        AnimatedVisibility(chrome || toc, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it }) {
             GlassPanel(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
                 .widthIn(max = 560.dp).fillMaxWidth(), backdrop, RoundedCornerShape(40.dp)) {
                 Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                    IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回文章列表") }
+                    Spacer(Modifier.width(6.dp))
                     OutlinedButton({ writing = true; comments = true }, Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 2.dp)) {
                         Text("写评论", color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
@@ -198,32 +214,59 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                     IconButton({ context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "${article.title}\n${article.url}")
                     }, "分享文章")) }) { Icon(Icons.Outlined.IosShare, "分享") }
-                    IconButton({ toc = true }) { Icon(Icons.Outlined.MoreHoriz, "文章目录") }
+                    with(menu) { Trigger(Origin.More,"更多") { Icon(Icons.Outlined.MoreHoriz, "更多") } }
                 }
             }
         }
-        BackHandler(toc) { toc = false }
-        if (toc) Box(Modifier.fillMaxSize().clickable(indication = null, interactionSource = null,
-            onClickLabel = "关闭文章目录") { toc = false })
-        val anchor = TransformOrigin(.93f, 1f)
-        AnimatedVisibility(toc, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 90.dp)
-            .widthIn(max = 360.dp).fillMaxWidth(.88f),
-            enter = fadeIn() + scaleIn(spring(dampingRatio = .78f, stiffness = Spring.StiffnessMediumLow),
-                initialScale = .22f, transformOrigin = anchor),
-            exit = fadeOut() + scaleOut(targetScale = .22f, transformOrigin = anchor)) {
-            GlassPanel(Modifier.fillMaxWidth(), backdrop, RoundedCornerShape(32.dp), onClick = {}) {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 390.dp).padding(horizontal = 20.dp),
-                contentPadding = PaddingValues(vertical = 14.dp)) {
-                item { Text("文章目录", Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.titleLarge) }
-                if (blocks.none { it.kind == "heading" }) item {
-                    Text("这篇文章没有章节标题", Modifier.padding(vertical = 18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        menu.Host(backdrop) { screen ->
+            when (screen) {
+                Origin.More -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(10.dp)) {
+                    TextButton({menu.enter(Origin.Contents)},Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.FormatListBulleted,null)
+                        Text("文章目录",Modifier.weight(1f).padding(start=12.dp))
+                        Icon(Icons.Outlined.ChevronRight,null)
+                    }
+                    TextButton({menu.enter(Origin.Aa)},Modifier.fillMaxWidth()) {
+                        Text("Aa",fontSize=18.sp)
+                        Text("阅读设置",Modifier.weight(1f).padding(start=12.dp))
+                        Icon(Icons.Outlined.ChevronRight,null)
+                    }
+                    HorizontalDivider()
+                    TextButton({ menu.close(); scope.launch { scroll.animateScrollToItem(0) } },Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.VerticalAlignTop,null)
+                        Text("回到顶部",Modifier.weight(1f).padding(start=12.dp))
+                    }
                 }
-                blocks.forEachIndexed { index, block -> if (block.kind == "heading") item {
-                    Text(block.text, Modifier.fillMaxWidth().clickable {
-                        toc = false; scope.launch { scroll.animateScrollToItem(ReaderNavigation.blockItem(index), chapterOffset) }
-                    }.padding(start = ((block.level - 1) * 10).dp, top = 14.dp, bottom = 14.dp))
-                } }
-            }
+                Origin.Aa -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp)) {
+                    TextButton(menu::back) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack,"返回")
+                        Text("阅读字号", Modifier.padding(start=8.dp))
+                    }
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,
+                        verticalAlignment=Alignment.CenterVertically) {
+                        TextButton({model.fontSize(state.fontSize-1f)},enabled=state.fontSize>14f) { Text("A−",fontSize=16.sp) }
+                        Text("${state.fontSize.toInt()} sp",fontSize=state.fontSize.sp)
+                        TextButton({model.fontSize(state.fontSize+1f)},enabled=state.fontSize<26f) { Text("A+",fontSize=22.sp) }
+                    }
+                    TextButton({model.fontSize(17f)},Modifier.fillMaxWidth()) { Text("恢复默认") }
+                }
+                Origin.Contents -> LazyColumn(Modifier.fillMaxWidth().heightIn(max=410.dp).padding(horizontal=18.dp),
+                    contentPadding=PaddingValues(vertical=10.dp)) {
+                    item { TextButton(menu::back) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack,"返回")
+                        Text("文章目录",Modifier.padding(start=8.dp))
+                    } }
+                    if (blocks.none { it.kind == "heading" }) item {
+                        Text("这篇文章没有章节标题",Modifier.padding(vertical=16.dp))
+                    }
+                    blocks.forEachIndexed { index, block -> if(block.kind=="heading") item {
+                        Text(block.text,Modifier.fillMaxWidth().clickable {
+                            menu.close()
+                            scope.launch { scroll.animateScrollToItem(ReaderNavigation.blockItem(index),chapterOffset) }
+                        }.padding(start=((block.level-1).coerceIn(0,5)*10).dp,top=14.dp,bottom=14.dp))
+                    } }
+                }
+                else -> Unit
             }
         }
         if (comments) PredictiveGlassLayer(onDismiss = { comments = false; writing = false }) { back ->
@@ -239,7 +282,7 @@ private fun ArticleTableRow(row: dev.garden.reader.data.NativeTableRow, scroll: 
     val shape = RoundedCornerShape(topStart = if (row.first) 23.dp else 0.dp, topEnd = if (row.first) 23.dp else 0.dp,
         bottomStart = if (row.last) 23.dp else 0.dp, bottomEnd = if (row.last) 23.dp else 0.dp)
     val grid = colors.outline.copy(alpha = .33f)
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp)
         .padding(top = if (row.first) 12.dp else 0.dp, bottom = if (row.last) 12.dp else 0.dp)
         .clip(shape).background(colors.surfaceContainerLow)) {
         val width = maxOf(maxWidth, (row.widths.size.coerceAtMost(48) * 112).dp)
@@ -307,8 +350,8 @@ internal fun NativeArticleBlock(block: NativeBlock, fontSize: Float, modifier: M
         Text(text, decoration, fontSize = when {
             code -> (fontSize - 3).sp
             block.kind == "heading" -> (fontSize + (5 - block.level).coerceAtLeast(0)).sp
-            else -> (fontSize + 1).sp
-        }, lineHeight = (fontSize * 1.85f).sp,
+            else -> fontSize.sp
+        }, lineHeight = (fontSize * 30f / 17f).sp,
             fontFamily = if (code) FontFamily.Monospace else FontFamily.Default,
             fontWeight = if (block.kind == "heading") FontWeight.Bold else FontWeight.Normal,
             color = colors.onSurface, letterSpacing = if (code) 0.sp else 0.3.sp)
