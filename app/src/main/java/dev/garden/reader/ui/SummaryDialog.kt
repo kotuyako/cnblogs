@@ -228,8 +228,12 @@ internal fun SummaryCard(state: ArticleSummary, backdrop: GlassBackdrop, toggle:
             Text(if(state.expanded) "收起总结" else if(state.busy) "总结中…" else "✧  AI 总结",
                 Modifier.padding(horizontal=18.dp),style=MaterialTheme.typography.titleSmall)
         }
-        Column {
-            if (state.expanded) {
+        if (state.expanded) {
+            Spacer(Modifier.height(10.dp))
+            Surface(Modifier.fillMaxWidth(), shape=MaterialTheme.shapes.large,
+                color=MaterialTheme.colorScheme.surfaceContainerLow,
+                border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.24f))) {
+            Column(Modifier.padding(horizontal=16.dp,vertical=10.dp)) {
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (state.text.isNotEmpty()) SelectionContainer { Text(androidx.compose.ui.text.buildAnnotatedString {
                     typed.replace(Regex("(?m)^[-*] "), "• ").split("**").forEachIndexed { i, part ->
@@ -241,9 +245,13 @@ internal fun SummaryCard(state: ArticleSummary, backdrop: GlassBackdrop, toggle:
                 if (state.error.isNotEmpty()) {
                     Text(state.error, color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = toggle) { Text("重试") }
-                } else if (!state.busy) Text("由 AI 生成，仅供参考", Modifier.padding(bottom = 12.dp),
+                } else if (summaryFinished(state.busy,state.text,typed)) Text("由 AI 生成，仅供参考", Modifier.padding(bottom = 12.dp),
                     style = MaterialTheme.typography.labelSmall)
+            }
             }
         }
     }
 }
+
+internal fun summaryFinished(busy:Boolean, full:String, displayed:String) =
+    !busy && full.isNotBlank() && displayed == full

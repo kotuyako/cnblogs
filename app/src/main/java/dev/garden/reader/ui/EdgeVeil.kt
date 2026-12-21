@@ -12,19 +12,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import io.github.neoruaa.glasmio.glass.progressiveBlurBackdrop
+import androidx.compose.ui.graphics.luminance
 
-/** The gradient supplies contrast; the actual progressive filter is Glasmio's. */
+/** Keep underlying articles sharp; only the floating controls sample their backdrop. */
 @Composable
 fun EdgeVeil(backdrop: GlassBackdrop, top: Boolean, modifier: Modifier = Modifier) {
-    val tint = MaterialTheme.colorScheme.background
-    val stops = if (top) listOf(tint.copy(alpha = .45f), tint.copy(alpha = .12f), Color.Transparent)
-        else listOf(Color.Transparent, tint.copy(alpha = .45f), tint.copy(alpha = .94f))
-    Box(modifier) {
-        Box(Modifier.matchParentSize().progressiveBlurBackdrop(backdrop, active = true, alpha = { 1f },
-            maxRadius = if (top) 12.dp else 7.dp, bottomEdge = !top))
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(stops)))
-    }
+    val alpha = if (MaterialTheme.colorScheme.background.luminance() < .5f) .32f else .09f
+    Box(modifier.background(Brush.verticalGradient(
+        0f to Color.Black.copy(alpha=alpha),
+        .45f to Color.Black.copy(alpha=alpha*.52f),
+        1f to Color.Transparent
+    )))
 }
 
 @Composable

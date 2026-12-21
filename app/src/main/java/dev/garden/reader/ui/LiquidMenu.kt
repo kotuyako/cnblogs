@@ -45,7 +45,8 @@ internal class LiquidMenu {
 internal fun liquidBounds(source: Rect, width: Float, height: Float, progress: Float,
     top: Float, bottom: Float, left: Float, right: Float): Rect {
     val t = progress.coerceIn(0f, 1.02f)
-    val w = source.width + (width - source.width) * (t + .04f*t*(1-t))
+    // The first few frames stretch vertically before the sides catch up.
+    val w = source.width + (width - source.width) * (t - .56f*t*(1-t))
     val h = source.height + (height - source.height) * t
     val x = (source.right - w).coerceIn(left, maxOf(left,right-w))
     val y = (if (source.center.y < (top+bottom)/2) source.top else source.bottom-h)
@@ -78,10 +79,10 @@ internal fun LiquidMenu.Host(backdrop: GlassBackdrop, page: @Composable (Origin)
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         snapshotFlow { open }.collect { show ->
-            launch { reveal.animateTo(if(show) 1f else 0f, if(show) tween(160,60) else tween(105)) }
+            launch { reveal.animateTo(if(show) 1f else 0f, if(show) tween(132,48) else tween(92)) }
             launch {
                 progress.animateTo(if(show) 1f else 0f,
-                    if(show) spring(.82f,420f,.001f) else spring(.90f,580f,.001f))
+                    if(show) spring(.77f,485f,.001f) else spring(.89f,565f,.001f))
                 if (!show) settled()
             }
         }
@@ -99,7 +100,7 @@ internal fun LiquidMenu.Host(backdrop: GlassBackdrop, page: @Composable (Origin)
         val limit=with(density){ (bottom-top-2*pad).toDp().coerceAtLeast(48.dp) }
         fun pageWidth(screen: Origin)=minOf(maxWidth-16.dp,when(screen) {
             Origin.Contents -> 340.dp
-            Origin.More -> 232.dp
+            Origin.More -> 208.dp
             Origin.Aa -> 264.dp
             Origin.Author -> 200.dp
             Origin.Sort -> 218.dp
@@ -112,7 +113,7 @@ internal fun LiquidMenu.Host(backdrop: GlassBackdrop, page: @Composable (Origin)
                 if(measured==IntSize.Zero) 0f else progress.value,top,bottom,pad,right)
         } }
         val t = progress.value.coerceIn(0f,1f)
-        val radius = 22.dp + 6.dp*t
+        val radius = 22.dp + 6.dp*t + 80.dp*t*(1f-t)
         val shape = RoundedCornerShape(radius)
         val surface = MaterialTheme.colorScheme.surface
         GlassSurface(
@@ -128,11 +129,12 @@ internal fun LiquidMenu.Host(backdrop: GlassBackdrop, page: @Composable (Origin)
             AnimatedContent(target,modifier=Modifier.wrapContentSize(Alignment.TopStart,unbounded=true)
                 .onSizeChanged { measured=it }.graphicsLayer {
                     alpha=reveal.value
-                    translationY=(1f-alpha)*6.dp.toPx()
+                    translationX=(1f-alpha)*12.dp.toPx()
+                    translationY=(1f-alpha)*(if(start.center.y < (top+bottom)/2) -10.dp else 10.dp).toPx()
                 },transitionSpec={
                     val direction=if(targetState==button) -1 else 1
-                    (slideInHorizontally(spring(.86f,460f)) { direction*it/2 } + fadeIn(tween(160)))
-                        .togetherWith(slideOutHorizontally(spring(.86f,460f)) { -direction*it/2 } + fadeOut(tween(120)))
+                    (slideInHorizontally(spring(.86f,460f)) { direction*it/3 } + fadeIn(tween(160)))
+                        .togetherWith(slideOutHorizontally(spring(.86f,460f)) { -direction*it/3 } + fadeOut(tween(120)))
                         .using(SizeTransform(clip=false) { _,_ -> spring(.86f,460f) })
                 }) { screen ->
                 Box(Modifier.width(pageWidth(screen)).heightIn(max=limit)) {

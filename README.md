@@ -1,21 +1,10 @@
-# 博客园 · 第三方 Android 原生客户端
+# 博客园 Android 客户端
 
-使用 Kotlin、Jetpack Compose 和 Material 3 构建，支持 Android 12 及以上。本项目不是博客园官方客户端。
+用 Kotlin、Jetpack Compose 和 Material 3 编写的第三方博客园客户端，支持 Android 12 及以上版本。悬浮导航和菜单使用 Glasmio，文章和评论由原生控件排版。
 
-[下载 APK 与查看发行说明](https://github.com/kotuyako/cnblogs/releases/latest)
+## 阅读与浏览
 
-## 功能
-
-- 首页分类、作者文章、新闻、闪存和博问。
-- 原生阅读、目录跳转、代码高亮、表格、收藏与阅读统计。
-- 浮动玻璃导航、动态取色、深色和纯黑模式。
-
-## 账号与隐私
-
-账号通过博客园官方登录页验证。闪存、我的问题、部分新闻与评论需要有效站点会话。站点登录不等于 Open API 授权。收藏与阅读统计保存在本机。请勿提交密码、Cookie 或令牌。
-
-## 构建
-
-使用 Android Studio 打开项目，配置 Android SDK 后执行 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug`。
-
-Glasmio 相关许可见[第三方声明](https://github.com/NEORUAA/Glasmio/blob/v0.1.6/THIRD_PARTY_NOTICES.md)。
+- 首页、新闻、闪存和博问共用紧凑列表。分隔线代替玻璃卡片，滚动时不用为每一条内容单独处理模糊。
+- 正文支持目录跳转、代码高亮、横向滚动表格和图片浏览。字号可调，深色模式下可选纯黑背景。
+- 评论从文章下方展开，关闭后接着读。搜索结果和收藏列表也会保留浏览位置。
+- 收藏和阅读统计保存在本机。需要快速了解长文时，可以自行配置兼容 Chat Completions 的接口生成摘要。

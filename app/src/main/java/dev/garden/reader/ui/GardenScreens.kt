@@ -130,7 +130,7 @@ fun GardenHome(state: GardenState, model: GardenViewModel, account: AccountState
             }
         }
         // The veil begins at y=0, including the status bar. Controls float above the same feathered layer.
-        EdgeVeil(content, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topInset + 8.dp))
+        EdgeVeil(content, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topInset + 68.dp))
         GestureBarVeil(content, Modifier.align(Alignment.BottomCenter))
         if (destination == 0) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { headerHeight = it.height }
             .graphicsLayer { translationY = -(headerHeight + 16.dp.toPx()) * headerFraction.coerceIn(0f, 1f) }
@@ -247,15 +247,15 @@ private fun FeedList(state: GardenState, model: GardenViewModel, destination: In
 
 @Composable
 internal fun ArticleListRow(article: Article, saved: Boolean, open: () -> Unit,
-    bookmark: (() -> Unit)?, author: (() -> Unit)? = null) {
+    bookmark: (() -> Unit)?, author: (() -> Unit)? = null, section: Int = 0) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().clickable(onClick=open).padding(vertical=14.dp),
         verticalArrangement=Arrangement.spacedBy(9.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                 Text(article.title,fontSize=17.sp,lineHeight=24.sp,fontWeight=FontWeight.SemiBold,
-                    maxLines=3,overflow=TextOverflow.Ellipsis)
-                if(article.summary.isNotBlank()) Text(article.summary,fontSize=14.sp,lineHeight=21.sp,
+                    maxLines=if(section==2) 16 else 3,overflow=TextOverflow.Ellipsis)
+                if(article.summary.isNotBlank() && article.summary != article.title) Text(article.summary,fontSize=14.sp,lineHeight=21.sp,
                     maxLines=2,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant)
             }
             article.image?.takeIf { it.isNotBlank() }?.let {
@@ -269,7 +269,8 @@ internal fun ArticleListRow(article: Article, saved: Boolean, open: () -> Unit,
                 if(article.published.isNotBlank()) Text(article.published,fontSize=11.sp,lineHeight=15.sp,
                     color=colors.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
-            ArticleStatistics(article)
+            if (section == 3) Text("${article.comments ?: "—"} 回答",fontSize=13.sp,color=colors.onSurfaceVariant)
+            else if (section != 2) ArticleStatistics(article)
             if(bookmark!=null) IconButton(bookmark) {
                 Icon(if(saved) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
                     if(saved) "取消收藏" else "收藏",Modifier.size(21.dp))

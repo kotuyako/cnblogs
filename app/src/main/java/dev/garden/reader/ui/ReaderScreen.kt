@@ -191,7 +191,7 @@ fun ReaderScreen(state: GardenState, model: GardenViewModel, onBack: () -> Unit,
                 ArticleCommentsPreview(article, model.account, { comments = true }, onLogin)
             }
         }
-        EdgeVeil(backdrop, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topInset + 10.dp))
+        EdgeVeil(backdrop, true, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topInset + 62.dp))
         GestureBarVeil(backdrop, Modifier.align(Alignment.BottomCenter))
         AnimatedVisibility(chrome || toc, Modifier.align(Alignment.TopCenter),
             enter = slideInVertically { -it }, exit = slideOutVertically { -it }) {

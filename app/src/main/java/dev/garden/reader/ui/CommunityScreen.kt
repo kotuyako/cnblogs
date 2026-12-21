@@ -5,14 +5,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -59,8 +57,7 @@ internal fun CommunityScreen(section: Int, model: GardenViewModel, account: Acco
         PullToRefreshBox(busy && page == 1, { if (!busy) { page = 1; refresh++ } },
             Modifier.fillMaxSize().recordGlassBackdrop(behind).background(colors.background)) {
             LazyColumn(Modifier.fillMaxSize(), state = scroll,
-                contentPadding = PaddingValues(14.dp, top + (if (filtering) 146.dp else 76.dp), 14.dp, bottom + 112.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                contentPadding = PaddingValues(16.dp, top + (if (filtering) 146.dp else 72.dp), 16.dp, bottom + 120.dp)) {
                 if (!signed) item { GlassButton(if (section == 2) "登录博客园查看闪存" else "登录查看我的问题", login, Modifier.fillMaxWidth()) }
                 if (busy && page == 1) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 val shown = rows.filter { query.isBlank() || (it.title + it.summary + it.author).contains(query.trim(), true) }
@@ -77,29 +74,8 @@ internal fun CommunityScreen(section: Int, model: GardenViewModel, account: Acco
                     }
                 }
                 items(shown, key = { it.url }) { row ->
-                    GlassPanel(Modifier.fillMaxWidth(), onClick = { if (section == 1) model.open(row) else detail = row }) {
-                        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (section == 1) row.image?.let { NativeImage(it, null, Modifier.size(74.dp).clip(RoundedCornerShape(12.dp)), true) }
-                            if (section == 3) Column(Modifier.border(1.dp, colors.outlineVariant, RoundedCornerShape(10.dp)).padding(10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(row.comments?.toString() ?: "—", color = colors.primary, fontWeight = FontWeight.Bold)
-                                Text("回答", fontSize = 12.sp)
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                if (section == 2) AuthorLine(row)
-                                Text(row.title, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
-                                    maxLines = if (section == 2) 16 else 2, overflow = TextOverflow.Ellipsis)
-                                if (section == 3) {
-                                    Text(row.summary, maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
-                                    AuthorLine(row)
-                                }
-                                if (section == 1) Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(row.published.takeLast(11), Modifier.weight(1f), fontSize = 11.sp)
-                                    ArticleStatistics(row)
-                                }
-                            }
-                        }
-                    }
+                    ArticleListRow(row, saved=false, bookmark=null, section=section,
+                        open={ if (section == 1) model.open(row) else detail = row })
                 }
                 if (error != null) item {
                     Text(error.orEmpty(), color = colors.error)
@@ -110,11 +86,11 @@ internal fun CommunityScreen(section: Int, model: GardenViewModel, account: Acco
                 }
             }
         }
-        Column(Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
             GlassSegments(Community.labels(section), tab, { tab = it }, behind, Modifier.fillMaxWidth(), scrollable = section != 1)
             if (filtering) Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(query, { query = it }, Modifier.weight(1f).background(colors.surface), singleLine = true,
-                    placeholder = { Text("筛选已加载内容") })
+                    placeholder = { Text("搜索") })
                 TextButton(closeFilter) { Text("取消") }
             }
         }
